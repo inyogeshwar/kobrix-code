@@ -13,13 +13,30 @@ android {
         applicationId = "com.kobrix.code"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystoreFile = file("release.jks")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = System.getenv("KOBRIX_STORE_PASS") ?: "kobrixrelease2026"
+                keyAlias = System.getenv("KOBRIX_KEY_ALIAS") ?: "kobrix"
+                keyPassword = System.getenv("KOBRIX_KEY_PASS") ?: "kobrixrelease2026"
+            } else {
+                initWith(getByName("debug"))
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
