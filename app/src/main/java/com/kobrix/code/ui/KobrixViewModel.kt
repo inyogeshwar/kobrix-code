@@ -19,6 +19,7 @@ import com.kobrix.code.core.model.ToolchainItem
 import com.kobrix.code.core.model.WorkspaceFileNode
 import com.kobrix.code.engine.ExecutionTarget
 import com.kobrix.code.engine.backup.BackupArchiveInfo
+import com.kobrix.code.engine.core.ApkBuildKit
 import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
 import com.kobrix.code.engine.opencode.OpenCodeServerProfile
 import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
@@ -94,6 +95,9 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _autoApproveSafe = MutableStateFlow(repo.isAutoApproveReadsAndSafe())
     val autoApproveSafe: StateFlow<Boolean> = _autoApproveSafe.asStateFlow()
+
+    private val _doneVoiceEnabled = MutableStateFlow(repo.isDoneVoiceEnabled())
+    val doneVoiceEnabled: StateFlow<Boolean> = _doneVoiceEnabled.asStateFlow()
 
     private val _agentMode = MutableStateFlow(AgentMode.AGENT)
     val agentMode: StateFlow<AgentMode> = _agentMode.asStateFlow()
@@ -270,6 +274,14 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             category = "Reversing",
             installed = sandbox.isReaReady(),
             statusMessage = if (sandbox.isReaReady()) "Installed in /opt/rea-npm" else "Install Ubuntu PRoot first"
+        ),
+        ToolchainItem(
+            id = "apk-buildkit",
+            name = ApkBuildKit.TITLE,
+            subtitle = "OpenJDK 17, Gradle 8.9, SDK Platform 35 + ARM64 aapt2 inside Ubuntu",
+            category = "App Build",
+            installed = sandbox.isApkBuildKitReady(),
+            statusMessage = if (sandbox.isApkBuildKitReady()) ApkBuildKit.versionsSummary(sandbox.ubuntuRootfsDir()) else "Install Ubuntu PRoot first"
         )
     )
 
@@ -320,6 +332,11 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     fun setAutoApproveSafe(value: Boolean) {
         _autoApproveSafe.value = value
         repo.setAutoApproveReadsAndSafe(value)
+    }
+
+    fun setDoneVoiceEnabled(enabled: Boolean) {
+        _doneVoiceEnabled.value = enabled
+        repo.setDoneVoiceEnabled(enabled)
     }
 
     fun setReasoningEffort(effort: ReasoningEffort) {
@@ -833,6 +850,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                 "ubuntu-proot" -> sandbox.installUbuntuRootfs { ev -> handleToolchainEvent(id, ev) }
                 "craft-anything" -> sandbox.runToolchainScript("toolchains/craft_setup.sh") { ev -> handleToolchainEvent(id, ev) }
                 "rea-agents" -> sandbox.runToolchainScript("toolchains/rea_setup.sh") { ev -> handleToolchainEvent(id, ev) }
+                "apk-buildkit" -> sandbox.runScriptText(ApkBuildKit.installScript) { ev -> handleToolchainEvent(id, ev) }
                 else -> Result.failure(IllegalArgumentException("Unknown toolchain $id"))
             }
 

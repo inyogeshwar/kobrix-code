@@ -55,6 +55,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val accentPreset by vm.accentPreset.collectAsState()
     val showMascot by vm.showMascot.collectAsState()
     val autoApproveSafe by vm.autoApproveSafe.collectAsState()
+    val doneVoiceEnabled by vm.doneVoiceEnabled.collectAsState()
     val executionTarget by vm.executionTarget.collectAsState()
     val openCodeSummary by vm.openCodeSummary.collectAsState()
     val openCodeProfile by vm.openCodeProfile.collectAsState()
@@ -162,6 +163,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         accentPreset = accentPreset,
                         showMascot = showMascot,
                         autoApproveSafe = autoApproveSafe,
+                        doneVoiceEnabled = doneVoiceEnabled,
                         toolchains = toolchains,
                         mcpServers = mcpServers,
                         openCodeSummary = openCodeSummary,
@@ -179,6 +181,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onSelectAccentPreset = { vm.setAccentPreset(it) },
                         onToggleShowMascot = { vm.setShowMascot(it) },
                         onToggleAutoApprove = { vm.setAutoApproveSafe(it) },
+                        onToggleDoneVoice = { vm.setDoneVoiceEnabled(it) },
                         onSelectExecutionTarget = { vm.setExecutionTarget(it) },
                         onInstallToolchain = { vm.triggerToolchainInstall(it) },
                         onRecheckToolchains = { vm.recheckToolchains() },

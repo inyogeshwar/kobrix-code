@@ -1193,6 +1193,9 @@ private fun QuickCommandsRibbon(
 ) {
     val p = LocalKobrixPalette.current
     val items = buildList {
+        add("/undo" to "/undo")
+        add("/redo" to "/redo")
+        add("/compact" to "/compact")
         add("/review" to "Review active project files and spot bugs or improvements.")
         add("/test" to "Run project tests and fix any failing cases.")
         add("/apkmod" to "Inspect the target APK and inspect its smali/manifest cleanly.")

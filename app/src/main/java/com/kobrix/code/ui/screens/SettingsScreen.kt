@@ -90,6 +90,7 @@ fun SettingsScreen(
     accentPreset: AccentPreset,
     showMascot: Boolean,
     autoApproveSafe: Boolean,
+    doneVoiceEnabled: Boolean = true,
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
@@ -107,6 +108,7 @@ fun SettingsScreen(
     onSelectAccentPreset: (AccentPreset) -> Unit,
     onToggleShowMascot: (Boolean) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
+    onToggleDoneVoice: (Boolean) -> Unit = {},
     onSelectExecutionTarget: (ExecutionTarget) -> Unit,
     onInstallToolchain: (String) -> Unit,
     onRecheckToolchains: () -> Unit,
@@ -266,6 +268,7 @@ fun SettingsScreen(
                 accentPreset = accentPreset,
                 showMascot = showMascot,
                 autoApproveSafe = autoApproveSafe,
+                doneVoiceEnabled = doneVoiceEnabled,
                 toolchains = toolchains,
                 mcpServers = mcpServers,
                 openCodeSummary = openCodeSummary,
@@ -279,6 +282,7 @@ fun SettingsScreen(
                 onSelectAccentPreset = onSelectAccentPreset,
                 onToggleShowMascot = onToggleShowMascot,
                 onToggleAutoApprove = onToggleAutoApprove,
+                onToggleDoneVoice = onToggleDoneVoice,
                 onSelectExecutionTarget = onSelectExecutionTarget,
                 onInstallToolchain = onInstallToolchain,
                 onRecheckToolchains = onRecheckToolchains,
@@ -354,6 +358,7 @@ private fun SettingsTopicSheetContent(
     accentPreset: AccentPreset,
     showMascot: Boolean,
     autoApproveSafe: Boolean,
+    doneVoiceEnabled: Boolean,
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
@@ -367,6 +372,7 @@ private fun SettingsTopicSheetContent(
     onSelectAccentPreset: (AccentPreset) -> Unit,
     onToggleShowMascot: (Boolean) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
+    onToggleDoneVoice: (Boolean) -> Unit,
     onSelectExecutionTarget: (ExecutionTarget) -> Unit,
     onInstallToolchain: (String) -> Unit,
     onRecheckToolchains: () -> Unit,
@@ -415,6 +421,17 @@ private fun SettingsTopicSheetContent(
                                 Text("Skip prompts for file listing & read_file calls", fontSize = 12.sp, color = p.textMuted)
                             }
                             Switch(checked = autoApproveSafe, onCheckedChange = onToggleAutoApprove)
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Task Completion Voice (TTS)", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Speak alert when autonomous coding run finishes", fontSize = 12.sp, color = p.textMuted)
+                            }
+                            Switch(checked = doneVoiceEnabled, onCheckedChange = onToggleDoneVoice)
                         }
                     }
                 }
@@ -508,11 +525,14 @@ private fun SettingsTopicSheetContent(
 
             SettingsDetailTopic.APP_GAME_BUILD -> {
                 Text("App & game building", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                toolchains.filter { it.id == "apk-buildkit" }.forEach { tc ->
+                    ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                }
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("On-Device APK & Godot 4 Support", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
                         Text(
-                            "Install Ubuntu PRoot first, then ask Kobrix in Chat to inspect/patch APKs (apktool/apksigner) or scaffold Godot 4 3D games.",
+                            "Install Ubuntu PRoot + Android Build Kit above, or load Godot 4 / APK modding skills into the active workspace.",
                             fontSize = 13.sp,
                             color = p.textSecondary
                         )

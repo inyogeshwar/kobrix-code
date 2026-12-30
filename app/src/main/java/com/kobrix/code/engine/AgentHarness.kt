@@ -15,6 +15,14 @@ import com.kobrix.code.core.network.WireMessage
 import com.kobrix.code.core.network.WireToolDef
 import com.kobrix.code.core.storage.ProviderCatalogRepository
 import com.kobrix.code.engine.browser.BrowserController
+import com.kobrix.code.engine.core.ApkBuildKit
+import com.kobrix.code.engine.core.DoneVoice
+import com.kobrix.code.engine.core.EditHistoryManager
+import com.kobrix.code.engine.core.FileSnapshot
+import com.kobrix.code.engine.core.PermissionDecision
+import com.kobrix.code.engine.core.PermissionEngine
+import com.kobrix.code.engine.core.PromptBudget
+import com.kobrix.code.engine.core.SecretGuard
 import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
 import com.kobrix.code.engine.opencode.OpenCodeServerClient
 import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
@@ -63,6 +71,8 @@ class AgentHarness(
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val llmClient = LlmStreamingClient()
+    private val editHistory = EditHistoryManager()
+    private val doneVoice = DoneVoice(context)
 
     private val _messages = MutableStateFlow<List<ChatMessageUi>>(emptyList())
     val messages: StateFlow<List<ChatMessageUi>> = _messages.asStateFlow()
@@ -136,13 +146,56 @@ class AgentHarness(
     }
 
     fun sendUserPrompt(prompt: String, mode: AgentMode, target: ExecutionTarget) {
-        val trimmed = prompt.trim()
-        if (trimmed.isEmpty() || _isBusy.value) return
+        val rawTrimmed = prompt.trim()
+        if (rawTrimmed.isEmpty() || _isBusy.value) return
 
-        _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.USER, text = trimmed) }
+        // Handle local instant slash commands (/undo, /redo, /compact)
+        when (rawTrimmed.lowercase()) {
+            "/undo" -> {
+                _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.USER, text = rawTrimmed) }
+                val undone = editHistory.undoLastTurn()
+                val reply = if (undone != null) {
+                    "Undid turn **${undone.label}** (${undone.files.size} file(s) restored: ${undone.files.joinToString { it.relativePath }})."
+                } else {
+                    "Nothing to undo yet."
+                }
+                _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.ASSISTANT, text = reply) }
+                return
+            }
+            "/redo" -> {
+                _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.USER, text = rawTrimmed) }
+                val redone = editHistory.redoLastTurn()
+                val reply = if (redone != null) {
+                    "Redid turn **${redone.label}** (${redone.files.size} file(s) re-applied)."
+                } else {
+                    "Nothing to redo."
+                }
+                _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.ASSISTANT, text = reply) }
+                return
+            }
+            "/compact" -> {
+                _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.USER, text = rawTrimmed) }
+                if (wireHistory.size > 6) {
+                    val kept = wireHistory.takeLast(4)
+                    wireHistory.clear()
+                    wireHistory.addAll(kept)
+                }
+                _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.ASSISTANT, text = "Compacted conversation history to last ${wireHistory.size} turns.") }
+                return
+            }
+        }
+
+        // SecretGuard: protect any pasted API keys / tokens before persisting or sending to LLM
+        val protected = SecretGuard.protect(rawTrimmed, repo)
+        val safePrompt = protected.text
+        val guardNote = if (protected.saved.isNotEmpty()) {
+            "\n\n*(SecretGuard masked ${protected.saved.size} key(s) into encrypted vault: ${protected.saved.joinToString { it.placeholder }})*"
+        } else ""
+
+        _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.USER, text = safePrompt + guardNote) }
 
         if (target == ExecutionTarget.OPENCODE_REMOTE) {
-            runRemoteOpenCodeTurn(trimmed)
+            runRemoteOpenCodeTurn(safePrompt)
             return
         }
 
@@ -152,7 +205,7 @@ class AgentHarness(
         val apiKey = repo.getApiKey(provider.id)
         val baseOverride = repo.getCustomBaseUrl(provider.id)
 
-        wireHistory.add(WireMessage(role = "user", content = trimmed))
+        wireHistory.add(WireMessage(role = "user", content = safePrompt))
 
         val isLocalLlm = provider.id in listOf("ollama", "lmstudio") || baseOverride.contains("127.0.0.1") || baseOverride.contains("localhost")
         if (apiKey.isBlank() && !isLocalLlm) {
@@ -177,12 +230,15 @@ class AgentHarness(
 
         val job = scope.launch {
             try {
-                runAgentLoop(assistantMsgId, provider, baseOverride, modelId, apiKey, mode, target)
+                runAgentLoop(assistantMsgId, provider, baseOverride, modelId, apiKey, mode, target, providers)
+                if (repo.isDoneVoiceEnabled()) {
+                    doneVoice.speak("Your task is completed.")
+                }
             } catch (t: Throwable) {
                 val msg = if (t is kotlinx.coroutines.CancellationException) {
                     "\n\n*[Stopped by user]*"
                 } else {
-                    "\n\n**Error:** ${t.message ?: t::class.simpleName}"
+                    "\n\n**Error:** ${SecretGuard.mask(t.message ?: t::class.simpleName ?: "Unknown", repo)}"
                 }
                 updateAssistantMsg(assistantMsgId) { it.copy(text = it.text + msg, isStreaming = false) }
             } finally {
@@ -231,96 +287,165 @@ class AgentHarness(
 
     private suspend fun runAgentLoop(
         assistantMsgId: String,
-        provider: com.kobrix.code.core.model.AiProviderSpec,
-        baseOverride: String,
-        modelId: String,
-        apiKey: String,
+        initialProvider: com.kobrix.code.core.model.AiProviderSpec,
+        initialBaseOverride: String,
+        initialModelId: String,
+        initialApiKey: String,
         mode: AgentMode,
-        target: ExecutionTarget
+        target: ExecutionTarget,
+        allProviders: List<com.kobrix.code.core.model.AiProviderSpec>
     ) {
         val openCodeCfg = OpenCodeWorkspaceLoader.load(workspace.activeDir(), context)
+        var provider = initialProvider
+        var baseOverride = initialBaseOverride
+        var modelId = initialModelId
+        var apiKey = initialApiKey
         val sysPrompt = buildSystemPrompt(mode, target, openCodeCfg, provider.kind, modelId)
         val tools = buildToolDefs(mode, openCodeCfg)
         val thinkStart = System.currentTimeMillis()
+        val turnSnapshots = LinkedHashMap<String, FileSnapshot>()
 
-        repeat(10) {
-            val turn = llmClient.streamTurn(
-                provider = provider,
-                baseUrlOverride = baseOverride,
-                modelId = modelId,
-                apiKey = apiKey,
-                systemPrompt = sysPrompt,
-                messages = wireHistory.toList(),
-                tools = tools
-            ) { ev ->
-                when (ev) {
-                    is LlmStreamEvent.ThinkingDelta -> updateAssistantMsg(assistantMsgId) {
-                        it.copy(
-                            thinking = it.thinking + ev.text,
-                            thinkingDurationMs = System.currentTimeMillis() - thinkStart
-                        )
+        try {
+            repeat(12) {
+                val turn = try {
+                    llmClient.streamTurn(
+                        provider = provider,
+                        baseUrlOverride = baseOverride,
+                        modelId = modelId,
+                        apiKey = apiKey,
+                        systemPrompt = sysPrompt,
+                        messages = wireHistory.toList(),
+                        tools = tools
+                    ) { ev ->
+                        when (ev) {
+                            is LlmStreamEvent.ThinkingDelta -> updateAssistantMsg(assistantMsgId) {
+                                it.copy(
+                                    thinking = it.thinking + ev.text,
+                                    thinkingDurationMs = System.currentTimeMillis() - thinkStart
+                                )
+                            }
+                            is LlmStreamEvent.TextDelta -> updateAssistantMsg(assistantMsgId) {
+                                it.copy(text = it.text + ev.text)
+                            }
+                        }
                     }
-                    is LlmStreamEvent.TextDelta -> updateAssistantMsg(assistantMsgId) {
-                        it.copy(text = it.text + ev.text)
+                } catch (err: Throwable) {
+                    val msg = err.message.orEmpty()
+                    val isRateLimit = msg.contains("429") || msg.contains("402") || msg.contains("quota", true) || msg.contains("rate", true)
+                    val fallbackEntry = if (isRateLimit) {
+                        repo.loadConfiguredProviders().firstOrNull { entry ->
+                            entry.enabled && entry.id != provider.id && repo.getApiKey(entry.id).isNotBlank()
+                        }
+                    } else null
+                    val fallbackSpec = fallbackEntry?.let { fe -> allProviders.firstOrNull { it.id == fe.id } }
+                    if (fallbackSpec != null) {
+                        provider = fallbackSpec
+                        baseOverride = repo.getCustomBaseUrl(fallbackSpec.id)
+                        modelId = fallbackSpec.models.firstOrNull()?.id ?: modelId
+                        apiKey = repo.getApiKey(fallbackSpec.id)
+                        updateAssistantMsg(assistantMsgId) {
+                            it.copy(
+                                text = it.text + "\n\n*[ModelRouter: Rate-limited — auto-switched to ${fallbackSpec.name} ($modelId)]*\n\n",
+                                modelTag = modelId
+                            )
+                        }
+                        llmClient.streamTurn(
+                            provider = provider,
+                            baseUrlOverride = baseOverride,
+                            modelId = modelId,
+                            apiKey = apiKey,
+                            systemPrompt = sysPrompt,
+                            messages = wireHistory.toList(),
+                            tools = tools
+                        ) { ev ->
+                            when (ev) {
+                                is LlmStreamEvent.ThinkingDelta -> updateAssistantMsg(assistantMsgId) {
+                                    it.copy(thinking = it.thinking + ev.text, thinkingDurationMs = System.currentTimeMillis() - thinkStart)
+                                }
+                                is LlmStreamEvent.TextDelta -> updateAssistantMsg(assistantMsgId) {
+                                    it.copy(text = it.text + ev.text)
+                                }
+                            }
+                        }
+                    } else {
+                        throw err
                     }
-                }
-            }
-
-            wireHistory.add(
-                WireMessage(
-                    role = "assistant",
-                    content = turn.assistantText.ifEmpty { null },
-                    toolCalls = turn.toolCalls
-                )
-            )
-
-            if (turn.toolCalls.isEmpty()) {
-                updateAssistantMsg(assistantMsgId) {
-                    it.copy(
-                        isStreaming = false,
-                        tokensUsed = if (turn.inputTokens + turn.outputTokens > 0) {
-                            TokenUsage(turn.inputTokens, turn.outputTokens)
-                        } else it.tokensUsed
-                    )
-                }
-                return
-            }
-
-            for (call in turn.toolCalls) {
-                val execId = UUID.randomUUID().toString()
-                val startMs = System.currentTimeMillis()
-                val item = ToolExecutionItem(
-                    id = execId,
-                    toolName = call.name,
-                    summary = "${call.name}(${call.argumentsJson.take(60)})",
-                    argumentsPreview = call.argumentsJson,
-                    status = ToolStatus.RUNNING
-                )
-                updateAssistantMsg(assistantMsgId) { it.copy(toolExecutions = it.toolExecutions + item) }
-
-                val (output, status, diff) = executeTool(execId, call.name, call.argumentsJson, mode, target, assistantMsgId, openCodeCfg)
-                val dur = System.currentTimeMillis() - startMs
-
-                updateAssistantMsg(assistantMsgId) { msg ->
-                    msg.copy(toolExecutions = msg.toolExecutions.map { te ->
-                        if (te.id == execId) {
-                            te.copy(status = status, outputPreview = output.take(4000), durationMs = dur, diff = diff)
-                        } else te
-                    })
                 }
 
                 wireHistory.add(
                     WireMessage(
-                        role = "tool",
-                        toolCallId = call.id,
-                        toolName = call.name,
-                        content = truncateForContext(output)
+                        role = "assistant",
+                        content = turn.assistantText.ifEmpty { null },
+                        toolCalls = turn.toolCalls
                     )
+                )
+
+                if (turn.toolCalls.isEmpty()) {
+                    updateAssistantMsg(assistantMsgId) {
+                        it.copy(
+                            isStreaming = false,
+                            tokensUsed = if (turn.inputTokens + turn.outputTokens > 0) {
+                                TokenUsage(turn.inputTokens, turn.outputTokens)
+                            } else it.tokensUsed
+                        )
+                    }
+                    return
+                }
+
+                for (call in turn.toolCalls) {
+                    val execId = UUID.randomUUID().toString()
+                    val startMs = System.currentTimeMillis()
+                    val item = ToolExecutionItem(
+                        id = execId,
+                        toolName = call.name,
+                        summary = "${call.name}(${call.argumentsJson.take(60)})",
+                        argumentsPreview = call.argumentsJson,
+                        status = ToolStatus.RUNNING
+                    )
+                    updateAssistantMsg(assistantMsgId) { it.copy(toolExecutions = it.toolExecutions + item) }
+
+                    val (rawOutput, status, diff) = executeTool(
+                        execId,
+                        call.name,
+                        call.argumentsJson,
+                        mode,
+                        target,
+                        assistantMsgId,
+                        openCodeCfg,
+                        turnSnapshots
+                    )
+                    val safeOutput = SecretGuard.mask(rawOutput, repo)
+                    val dur = System.currentTimeMillis() - startMs
+
+                    updateAssistantMsg(assistantMsgId) { msg ->
+                        msg.copy(toolExecutions = msg.toolExecutions.map { te ->
+                            if (te.id == execId) {
+                                te.copy(status = status, outputPreview = safeOutput.take(4000), durationMs = dur, diff = diff)
+                            } else te
+                        })
+                    }
+
+                    wireHistory.add(
+                        WireMessage(
+                            role = "tool",
+                            toolCallId = call.id,
+                            toolName = call.name,
+                            content = truncateForContext(safeOutput)
+                        )
+                    )
+                }
+            }
+
+            updateAssistantMsg(assistantMsgId) { it.copy(isStreaming = false) }
+        } finally {
+            if (turnSnapshots.isNotEmpty()) {
+                editHistory.recordTurnCheckpoint(
+                    turnId = assistantMsgId,
+                    label = "${turnSnapshots.size} file(s)",
+                    snapshots = turnSnapshots.values.toList()
                 )
             }
         }
-
-        updateAssistantMsg(assistantMsgId) { it.copy(isStreaming = false) }
     }
 
     private suspend fun executeTool(
@@ -330,10 +455,11 @@ class AgentHarness(
         mode: AgentMode,
         target: ExecutionTarget,
         assistantMsgId: String,
-        openCodeCfg: OpenCodeConfigSummary
+        openCodeCfg: OpenCodeConfigSummary,
+        turnSnapshots: MutableMap<String, FileSnapshot>
     ): Triple<String, ToolStatus, DiffStats?> {
         val args = runCatching { json.parseToJsonElement(argsJson).jsonObject }.getOrElse { buildJsonObject {} }
-        fun str(key: String) = args[key]?.jsonPrimitive?.content ?: ""
+        fun str(key: String) = SecretGuard.resolve(args[key]?.jsonPrimitive?.content ?: "", repo)
 
         val useSsh = target == ExecutionTarget.REMOTE_SSH && ssh.isConnected()
 
@@ -356,6 +482,10 @@ class AgentHarness(
                     if (mode == AgentMode.PLAN) return Triple("Blocked in PLAN mode. Switch to Agent mode.", ToolStatus.REJECTED, null)
                     val path = str("path")
                     val content = str("content")
+                    if (!useSsh) {
+                        val abs = workspace.resolveSafe(path).absolutePath
+                        turnSnapshots.putIfAbsent(path, FileSnapshot.captureCurrent(abs, path))
+                    }
                     val diff = if (useSsh) ssh.writeFile(path, content).getOrThrow() else workspace.writeWithCheckpoint(execId, path, content)
                     Triple("Wrote $path (+${diff.addedLines}/-${diff.removedLines})", ToolStatus.SUCCESS, diff)
                 }
@@ -364,6 +494,10 @@ class AgentHarness(
                     val path = str("path")
                     val targetTxt = str("target")
                     val replacement = str("replacement")
+                    if (!useSsh) {
+                        val abs = workspace.resolveSafe(path).absolutePath
+                        turnSnapshots.putIfAbsent(path, FileSnapshot.captureCurrent(abs, path))
+                    }
                     val diff = if (useSsh) {
                         val old = ssh.readFile(path).getOrThrow()
                         require(old.contains(targetTxt)) { "Target snippet not found in $path" }
@@ -400,11 +534,15 @@ class AgentHarness(
                 "run_shell" -> {
                     if (mode == AgentMode.PLAN) return Triple("Shell blocked in PLAN mode.", ToolStatus.REJECTED, null)
                     val cmd = str("command")
-                    if (needsApproval(cmd)) {
-                        updateToolStatus(assistantMsgId, execId, ToolStatus.AWAITING_APPROVAL)
-                        val allowed = requestUserApproval(execId, "run_shell", cmd, "Command modifies files/permissions or performs network transfer")
-                        if (!allowed) return Triple("User rejected command: $cmd", ToolStatus.REJECTED, null)
-                        updateToolStatus(assistantMsgId, execId, ToolStatus.RUNNING)
+                    when (PermissionEngine.decideShell(cmd, mode, repo.isAutoApproveReadsAndSafe())) {
+                        PermissionDecision.DENY -> return Triple("Blocked dangerous shell command: $cmd", ToolStatus.REJECTED, null)
+                        PermissionDecision.ASK -> {
+                            updateToolStatus(assistantMsgId, execId, ToolStatus.AWAITING_APPROVAL)
+                            val allowed = requestUserApproval(execId, "run_shell", cmd, "Command modifies system state or uses shell chaining/redirects")
+                            if (!allowed) return Triple("User rejected command: $cmd", ToolStatus.REJECTED, null)
+                            updateToolStatus(assistantMsgId, execId, ToolStatus.RUNNING)
+                        }
+                        PermissionDecision.ALLOW -> Unit
                     }
                     val out = runShell(cmd, target)
                     Triple(out, ToolStatus.SUCCESS, null)
@@ -533,10 +671,8 @@ class AgentHarness(
         if (openCode.configPath != null) {
             appendLine("Detected project config: ${openCode.configPath} (defaultModel=${openCode.defaultModel ?: "auto"})")
         }
-        if (openCode.skills.isNotEmpty()) {
-            appendLine("Available skills (ALWAYS call `load_skill` when matching):")
-            openCode.skills.forEach { sk -> appendLine("- ${sk.name}: ${sk.description}") }
-        }
+        append(PromptBudget.skillNote(openCode.skills))
+        append(ApkBuildKit.promptNote(sandbox.ubuntuRootfsDir()))
         val enabledMcp = repo.loadMcpServers().filter { it.enabled }
         if (enabledMcp.isNotEmpty()) {
             appendLine("Enabled MCP servers (call via `mcp_call`): " + enabledMcp.joinToString { "${it.id} (${it.url})" })

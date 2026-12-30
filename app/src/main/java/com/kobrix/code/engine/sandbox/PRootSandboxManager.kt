@@ -2,6 +2,7 @@ package com.kobrix.code.engine.sandbox
 
 import android.content.Context
 import android.os.Build
+import com.kobrix.code.engine.core.ApkBuildKit
 import com.kobrix.code.engine.service.ToolchainEvent
 import com.kobrix.code.engine.service.ToolchainProtocolParser
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,10 @@ class PRootSandboxManager(private val context: Context) {
 
     fun isReaReady(): Boolean =
         File(rootfsDir, "root/.kobrix/rea_ready").exists() || File(rootfsDir, "usr/local/bin/rea").exists()
+
+    fun isApkBuildKitReady(): Boolean = ApkBuildKit.isInstalled(rootfsDir)
+
+    fun ubuntuRootfsDir(): File = rootfsDir
 
     fun hasProotBinary(): Boolean = resolveProotExecutable() != null
 
@@ -91,8 +96,15 @@ class PRootSandboxManager(private val context: Context) {
         scriptAssetPath: String,
         onEvent: suspend (ToolchainEvent) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        val scriptText = context.assets.open(scriptAssetPath).bufferedReader().use { it.readText() }
+        runScriptText(scriptText, onEvent)
+    }
+
+    suspend fun runScriptText(
+        scriptText: String,
+        onEvent: suspend (ToolchainEvent) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val scriptText = context.assets.open(scriptAssetPath).bufferedReader().use { it.readText() }
             if (!isUbuntuReady()) {
                 error("Install 'Ubuntu PRoot Sandbox' first.")
             }
