@@ -111,10 +111,29 @@ class ProviderCatalogRepository(private val context: Context) {
 
         return extraCustom + builtIn.map { spec ->
             val match = configured.firstOrNull { it.id == spec.id }
-            if (match != null && match.fetchedModels.isNotEmpty()) {
-                val merged = (match.fetchedModels + spec.models).distinctBy { it.id }
-                spec.copy(models = merged)
-            } else spec
+            val csvModels = match?.customModelsCsv
+                ?.split(',', '\n')
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.map { id ->
+                    AiModelSpec(
+                        id = id,
+                        displayName = id,
+                        contextWindow = 128000,
+                        supportsReasoning = id.contains("reason", true) || id.contains("r1", true) || id.contains("thinking", true),
+                        inputPricePer1M = 0.0,
+                        outputPricePer1M = 0.0,
+                        cacheReadPricePer1M = 0.0,
+                        cacheWritePricePer1M = 0.0,
+                        maxOutputTokens = 8192
+                    )
+                }.orEmpty()
+            val customBase = match?.baseUrl?.takeIf { it.isNotBlank() } ?: spec.api
+            val customKind = match?.kind?.takeIf { it.isNotBlank() } ?: spec.kind
+            val mergedModels = if (match != null && (match.fetchedModels.isNotEmpty() || csvModels.isNotEmpty())) {
+                (csvModels + match.fetchedModels + spec.models).distinctBy { it.id }
+            } else spec.models
+            spec.copy(api = customBase, kind = customKind, models = mergedModels)
         }
     }
 
@@ -213,6 +232,20 @@ class ProviderCatalogRepository(private val context: Context) {
 
     fun setDarkTheme(dark: Boolean) {
         prefs.edit().putBoolean("dark_theme", dark).apply()
+    }
+
+    fun getThemeMode(): String =
+        prefs.getString("theme_mode", if (isDarkTheme()) "dark" else "light") ?: "light"
+
+    fun setThemeMode(mode: String) {
+        prefs.edit().putString("theme_mode", mode).apply()
+        if (mode == "dark") setDarkTheme(true) else if (mode == "light") setDarkTheme(false)
+    }
+
+    fun isDynamicColor(): Boolean = prefs.getBoolean("dynamic_color", false)
+
+    fun setDynamicColor(enabled: Boolean) {
+        prefs.edit().putBoolean("dynamic_color", enabled).apply()
     }
 
     fun getAccentPreset(): AccentPreset {
@@ -403,6 +436,19 @@ class ProviderCatalogRepository(private val context: Context) {
 
     fun saveSshProfile(profile: SshProfile) {
         prefs.edit().putString("ssh_profile_json", json.encodeToString(profile)).apply()
+    }
+
+    fun loadSshProfiles(): List<SshProfile> {
+        val raw = prefs.getString("ssh_profiles_list_json", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { return json.decodeFromString<List<SshProfile>>(raw) }
+        }
+        val single = loadSshProfile()
+        return if (single.host.isNotBlank()) listOf(single) else emptyList()
+    }
+
+    fun saveSshProfiles(list: List<SshProfile>) {
+        prefs.edit().putString("ssh_profiles_list_json", json.encodeToString(list)).apply()
     }
 
     fun loadOpenCodeProfile(): OpenCodeServerProfile {

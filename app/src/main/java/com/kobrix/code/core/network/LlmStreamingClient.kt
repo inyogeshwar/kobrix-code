@@ -84,8 +84,8 @@ class LlmStreamingClient {
         }
 
         try {
-            if (provider.providerKind == ProviderKind.ANTHROPIC) {
-                streamAnthropic(
+            when (provider.providerKind) {
+                ProviderKind.ANTHROPIC -> streamAnthropic(
                     endpointUrl = resolveAnthropicMessagesUrl(rawBase),
                     modelId = modelId,
                     apiKey = apiKey,
@@ -94,8 +94,16 @@ class LlmStreamingClient {
                     tools = tools,
                     onEvent = onEvent
                 )
-            } else {
-                streamOpenAi(
+                ProviderKind.OPENAI_RESPONSES -> streamOpenAiResponses(
+                    endpointUrl = resolveOpenAiResponsesUrl(rawBase),
+                    modelId = modelId,
+                    apiKey = apiKey,
+                    systemPrompt = systemPrompt,
+                    messages = messages,
+                    tools = tools,
+                    onEvent = onEvent
+                )
+                ProviderKind.OPENAI -> streamOpenAi(
                     endpointUrl = resolveOpenAiChatUrl(rawBase),
                     baseUrl = rawBase,
                     modelId = modelId,
@@ -308,6 +316,150 @@ class LlmStreamingClient {
         )
     }
 
+    private suspend fun streamOpenAiResponses(
+        endpointUrl: String,
+        modelId: String,
+        apiKey: String,
+        systemPrompt: String,
+        messages: List<WireMessage>,
+        tools: List<WireToolDef>,
+        onEvent: suspend (LlmStreamEvent) -> Unit
+    ): LlmTurnResult {
+        val inputItems = buildJsonArray {
+            for (m in messages) {
+                when {
+                    m.role == "tool" -> {
+                        add(buildJsonObject {
+                            put("type", "function_call_output")
+                            put("call_id", m.toolCallId ?: "")
+                            put("output", m.content ?: "")
+                        })
+                    }
+                    m.role == "assistant" && m.toolCalls.isNotEmpty() -> {
+                        if (!m.content.isNullOrBlank()) {
+                            add(buildJsonObject {
+                                put("role", "assistant")
+                                put("content", m.content)
+                            })
+                        }
+                        for (tc in m.toolCalls) {
+                            add(buildJsonObject {
+                                put("type", "function_call")
+                                put("call_id", tc.id)
+                                put("name", tc.name)
+                                put("arguments", tc.argumentsJson)
+                            })
+                        }
+                    }
+                    else -> {
+                        add(buildJsonObject {
+                            put("role", m.role)
+                            put("content", m.content ?: "")
+                        })
+                    }
+                }
+            }
+        }
+        val payload = buildJsonObject {
+            put("model", modelId)
+            put("stream", true)
+            if (systemPrompt.isNotBlank()) put("instructions", systemPrompt)
+            put("input", inputItems)
+            if (tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    for (t in tools) {
+                        add(buildJsonObject {
+                            put("type", "function")
+                            put("name", t.name)
+                            put("description", t.description)
+                            put("parameters", t.parametersSchema)
+                        })
+                    }
+                })
+            }
+        }
+
+        val reqBuilder = Request.Builder()
+            .url(endpointUrl)
+            .header("Content-Type", "application/json")
+            .header("Accept", "text/event-stream, application/json")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+        if (apiKey.isNotBlank()) reqBuilder.header("Authorization", "Bearer $apiKey")
+
+        val textAcc = StringBuilder()
+        val thinkAcc = StringBuilder()
+        val callBuilders = linkedMapOf<String, Triple<String, String, StringBuilder>>()
+        var inTok = 0
+        var outTok = 0
+
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                val errBody = resp.body?.string().orEmpty()
+                error("HTTP ${resp.code} from $endpointUrl: ${extractHttpErrorMessage(errBody)}")
+            }
+            val reader = resp.body?.charStream()?.buffered() ?: error("Empty response stream")
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (!line.startsWith("data:")) continue
+                val data = line.removePrefix("data:").trim()
+                if (data == "[DONE]" || data.isEmpty()) continue
+                val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+                    "response.output_text.delta" -> {
+                        val d = obj["delta"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        if (d.isNotEmpty()) {
+                            textAcc.append(d)
+                            onEvent(LlmStreamEvent.TextDelta(d))
+                        }
+                    }
+                    "response.reasoning_summary_text.delta", "response.reasoning.delta" -> {
+                        val d = obj["delta"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        if (d.isNotEmpty()) {
+                            thinkAcc.append(d)
+                            onEvent(LlmStreamEvent.ThinkingDelta(d))
+                        }
+                    }
+                    "response.output_item.added" -> {
+                        val item = obj["item"]?.jsonObject
+                        if (item?.get("type")?.jsonPrimitive?.contentOrNull == "function_call") {
+                            val itemId = item["id"]?.jsonPrimitive?.contentOrNull ?: "fc_${callBuilders.size}"
+                            val callId = item["call_id"]?.jsonPrimitive?.contentOrNull ?: itemId
+                            val name = item["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            callBuilders[itemId] = Triple(callId, name, StringBuilder())
+                        }
+                    }
+                    "response.function_call_arguments.delta" -> {
+                        val itemId = obj["item_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val d = obj["delta"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        callBuilders[itemId]?.third?.append(d)
+                    }
+                    "response.completed" -> {
+                        obj["response"]?.jsonObject?.get("usage")?.jsonObject?.let { u ->
+                            inTok = u["input_tokens"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: inTok
+                            outTok = u["output_tokens"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: outTok
+                        }
+                    }
+                    "error" -> {
+                        val msg = obj["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull ?: data
+                        error(msg)
+                    }
+                }
+            }
+        }
+
+        val parsedCalls = callBuilders.values.map { (cid, name, sb) ->
+            LlmToolCall(id = cid, name = name, argumentsJson = sb.toString().ifBlank { "{}" })
+        }.filter { it.name.isNotBlank() }
+
+        return LlmTurnResult(
+            assistantText = textAcc.toString(),
+            thinkingText = thinkAcc.toString(),
+            toolCalls = parsedCalls,
+            inputTokens = inTok,
+            outputTokens = outTok
+        )
+    }
+
     private suspend fun streamAnthropic(
         endpointUrl: String,
         modelId: String,
@@ -477,6 +629,14 @@ class LlmStreamingClient {
             }
             val path = runCatching { URI(clean).path.orEmpty().trimEnd('/') }.getOrDefault("")
             return if (path.isEmpty()) "$clean/v1/chat/completions" else "$clean/chat/completions"
+        }
+
+        fun resolveOpenAiResponsesUrl(rawBase: String): String {
+            val clean = rawBase.trim().trimEnd('/')
+            if (clean.endsWith("/responses")) return clean
+            val trimmed = clean.removeSuffix("/chat/completions").trimEnd('/')
+            val path = runCatching { URI(trimmed).path.orEmpty().trimEnd('/') }.getOrDefault("")
+            return if (path.isEmpty()) "$trimmed/v1/responses" else "$trimmed/responses"
         }
 
         fun resolveAnthropicMessagesUrl(rawBase: String): String {

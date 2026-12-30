@@ -26,7 +26,7 @@ enum class AccentPreset(val label: String) {
 }
 
 enum class ProviderKind {
-    OPENAI, ANTHROPIC
+    OPENAI, OPENAI_RESPONSES, ANTHROPIC
 }
 
 @Serializable
@@ -57,7 +57,11 @@ data class AiProviderSpec(
     val models: List<AiModelSpec>
 ) {
     val providerKind: ProviderKind
-        get() = if (kind.equals("anthropic", ignoreCase = true)) ProviderKind.ANTHROPIC else ProviderKind.OPENAI
+        get() = when {
+            kind.equals("anthropic", ignoreCase = true) -> ProviderKind.ANTHROPIC
+            kind.equals("responses", ignoreCase = true) || kind.equals("openai-responses", ignoreCase = true) -> ProviderKind.OPENAI_RESPONSES
+            else -> ProviderKind.OPENAI
+        }
 }
 
 @Serializable
@@ -68,7 +72,8 @@ data class ConfiguredProviderEntry(
     val kind: String = "openai",
     val isCustom: Boolean = false,
     val enabled: Boolean = true,
-    val fetchedModels: List<AiModelSpec> = emptyList()
+    val fetchedModels: List<AiModelSpec> = emptyList(),
+    val customModelsCsv: String = ""
 )
 
 enum class ToolStatus {

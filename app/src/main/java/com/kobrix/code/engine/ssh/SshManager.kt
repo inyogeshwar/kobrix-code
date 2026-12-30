@@ -16,10 +16,15 @@ import java.util.Vector
 
 @Serializable
 data class SshProfile(
+    val id: String = "default",
+    val label: String = "",
     val host: String = "",
     val port: Int = 22,
     val username: String = "",
     val password: String = "",
+    val privateKey: String = "",
+    val group: String = "",
+    val startupCommand: String = "",
     val remoteWorkspace: String = "."
 )
 
@@ -39,18 +44,52 @@ class SshManager {
         runCatching {
             disconnect()
             val jsch = JSch()
+            if (profile.privateKey.isNotBlank()) {
+                jsch.addIdentity("kobrix-key", profile.privateKey.trim().toByteArray(Charsets.UTF_8), null, null)
+            }
             val sess = jsch.getSession(profile.username.trim(), profile.host.trim(), profile.port)
-            sess.setPassword(profile.password)
+            if (profile.password.isNotEmpty()) {
+                sess.setPassword(profile.password)
+            }
             val cfg = Properties().apply {
                 put("StrictHostKeyChecking", "no")
-                put("PreferredAuthentications", "password,keyboard-interactive,publickey")
+                put("PreferredAuthentications", "publickey,password,keyboard-interactive")
             }
             sess.setConfig(cfg)
             sess.timeout = 15_000
             sess.connect(15_000)
             session = sess
             activeProfile = profile
-            execRaw("uname -a || ver").getOrDefault("Connected to ${profile.host}")
+            val bootCmd = profile.startupCommand.trim().takeIf { it.isNotEmpty() }
+            if (bootCmd != null) execRaw(bootCmd).getOrDefault("Connected")
+            else execRaw("uname -a || ver").getOrDefault("Connected to ${profile.host}")
+        }
+    }
+
+    suspend fun testConnection(profile: SshProfile): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val jsch = JSch()
+            if (profile.privateKey.isNotBlank()) {
+                jsch.addIdentity("kobrix-test-key", profile.privateKey.trim().toByteArray(Charsets.UTF_8), null, null)
+            }
+            val sess = jsch.getSession(profile.username.trim(), profile.host.trim(), profile.port)
+            if (profile.password.isNotEmpty()) sess.setPassword(profile.password)
+            sess.setConfig(Properties().apply {
+                put("StrictHostKeyChecking", "no")
+                put("PreferredAuthentications", "publickey,password,keyboard-interactive")
+            })
+            sess.timeout = 12_000
+            sess.connect(12_000)
+            val banner = runCatching {
+                val ch = sess.openChannel("exec") as ChannelExec
+                ch.setCommand("uname -srm || echo OK")
+                ch.connect(8_000)
+                val txt = ch.inputStream.bufferedReader().readText().trim()
+                ch.disconnect()
+                txt
+            }.getOrDefault("SSH Ready")
+            sess.disconnect()
+            banner.ifBlank { "SSH Handshake OK (${profile.host}:${profile.port})" }
         }
     }
 
