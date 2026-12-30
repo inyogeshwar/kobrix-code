@@ -7,7 +7,6 @@ import com.kobrix.code.engine.McpClient
 import com.kobrix.code.engine.WorkspaceManager
 import com.kobrix.code.engine.backup.BackupManager
 import com.kobrix.code.engine.browser.BrowserController
-import com.kobrix.code.engine.opencode.OpenCodeServerClient
 import com.kobrix.code.engine.sandbox.PRootSandboxManager
 import com.kobrix.code.engine.ssh.SshManager
 
@@ -23,9 +22,6 @@ class KobrixApp : Application() {
         private set
 
     lateinit var sshManager: SshManager
-        private set
-
-    lateinit var openCodeClient: OpenCodeServerClient
         private set
 
     lateinit var mcpClient: McpClient
@@ -47,7 +43,6 @@ class KobrixApp : Application() {
         workspaceManager = WorkspaceManager(this)
         sandboxManager = PRootSandboxManager(this)
         sshManager = SshManager()
-        openCodeClient = OpenCodeServerClient()
         mcpClient = McpClient()
         browserController = BrowserController(this, catalogRepo, workspaceManager)
         backupManager = BackupManager(this, catalogRepo)
@@ -57,7 +52,6 @@ class KobrixApp : Application() {
             workspaceManager,
             sandboxManager,
             sshManager,
-            openCodeClient,
             mcpClient,
             browserController
         )

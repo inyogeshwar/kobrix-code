@@ -17,11 +17,11 @@ import com.kobrix.code.core.model.ReasoningEffort
 import com.kobrix.code.core.model.TerminalLine
 import com.kobrix.code.core.model.ToolchainItem
 import com.kobrix.code.core.model.WorkspaceFileNode
+import com.kobrix.code.core.network.LlmStreamingClient
 import com.kobrix.code.engine.ExecutionTarget
 import com.kobrix.code.engine.backup.BackupArchiveInfo
 import com.kobrix.code.engine.core.ApkBuildKit
 import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
-import com.kobrix.code.engine.opencode.OpenCodeServerProfile
 import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
 import com.kobrix.code.engine.service.ToolchainEvent
 import com.kobrix.code.engine.service.ToolchainService
@@ -58,7 +58,6 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val workspace = app.workspaceManager
     private val sandbox = app.sandboxManager
     private val ssh = app.sshManager
-    private val openCodeClient = app.openCodeClient
     private val mcpClient = app.mcpClient
     val browserController = app.browserController
     private val backupManager = app.backupManager
@@ -66,8 +65,9 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     val messages = harness.messages
@@ -116,15 +116,6 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _sshStatus = MutableStateFlow("Optional — configure for VPS/PC control")
     val sshStatus: StateFlow<String> = _sshStatus.asStateFlow()
-
-    private val _openCodeProfile = MutableStateFlow(repo.loadOpenCodeProfile())
-    val openCodeProfile: StateFlow<OpenCodeServerProfile> = _openCodeProfile.asStateFlow()
-
-    private val _openCodeConnected = MutableStateFlow(false)
-    val openCodeConnected: StateFlow<Boolean> = _openCodeConnected.asStateFlow()
-
-    private val _openCodeStatus = MutableStateFlow("Optional — connect to `opencode serve --port 4096`")
-    val openCodeStatus: StateFlow<String> = _openCodeStatus.asStateFlow()
 
     private val _openCodeSummary = MutableStateFlow(OpenCodeWorkspaceLoader.load(workspace.activeDir(), app))
     val openCodeSummary: StateFlow<OpenCodeConfigSummary> = _openCodeSummary.asStateFlow()
@@ -521,32 +512,52 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun fetchModelsForProvider(providerId: String) {
+        val catalogSpec = _providers.value.firstOrNull { it.id == providerId }
         val entry = _configuredProviders.value.firstOrNull { it.id == providerId }
-        val baseUrl = getBaseUrl(providerId).ifBlank { entry?.baseUrl ?: "" }.trimEnd('/')
+        val rawBaseUrl = getBaseUrl(providerId)
+            .ifBlank { entry?.baseUrl ?: "" }
+            .ifBlank { catalogSpec?.api ?: "" }
+            .trimEnd('/')
         val apiKey = getApiKey(providerId)
-        if (baseUrl.isBlank()) {
+        val kind = entry?.kind ?: catalogSpec?.kind ?: "openai"
+        if (rawBaseUrl.isBlank()) {
             _fetchStatusByProvider.update { it + (providerId to "Missing base URL") }
             return
         }
 
-        _fetchStatusByProvider.update { it + (providerId to "Fetching models…") }
+        _fetchStatusByProvider.update { it + (providerId to "Fetching live models…") }
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val modelsUrl = if (baseUrl.endsWith("/models")) baseUrl else "$baseUrl/models"
-                    val reqBuilder = Request.Builder().url(modelsUrl).get()
-                    if (apiKey.isNotBlank()) {
+                    val modelsUrl = LlmStreamingClient.resolveModelsUrl(rawBaseUrl)
+                    val reqBuilder = Request.Builder()
+                        .url(modelsUrl)
+                        .header("User-Agent", "KobrixCode/1.2")
+                        .get()
+                    if (kind.equals("anthropic", ignoreCase = true)) {
+                        if (apiKey.isNotBlank()) reqBuilder.header("x-api-key", apiKey)
+                        reqBuilder.header("anthropic-version", "2023-06-01")
+                    } else if (apiKey.isNotBlank()) {
                         reqBuilder.header("Authorization", "Bearer $apiKey")
                     }
                     httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        if (!resp.isSuccessful) {
+                            val errSnippet = resp.body?.string()?.take(180).orEmpty()
+                            error("HTTP ${resp.code}: $errSnippet")
+                        }
                         val body = resp.body?.string().orEmpty()
                         val root = json.parseToJsonElement(body).jsonObject
-                        val data = root["data"]?.jsonArray ?: error("No data array")
+                        val data = root["data"]?.jsonArray
+                            ?: root["models"]?.jsonArray
+                            ?: error("No data/models array in response")
                         data.mapNotNull { el ->
                             val obj = el.jsonObject
-                            val id = obj["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                            val label = obj["name"]?.jsonPrimitive?.content ?: id
+                            val id = obj["id"]?.jsonPrimitive?.content
+                                ?: obj["name"]?.jsonPrimitive?.content
+                                ?: return@mapNotNull null
+                            val label = obj["display_name"]?.jsonPrimitive?.content
+                                ?: obj["name"]?.jsonPrimitive?.content
+                                ?: id
                             AiModelSpec(
                                 id = id,
                                 displayName = label,
@@ -567,12 +578,32 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                 if (fetched.isEmpty()) {
                     _fetchStatusByProvider.update { it + (providerId to "0 models returned") }
                 } else {
-                    _configuredProviders.update { list ->
-                        list.map { if (it.id == providerId) it.copy(fetchedModels = fetched, enabled = true) else it }
+                    val exists = _configuredProviders.value.any { it.id == providerId }
+                    if (exists) {
+                        _configuredProviders.update { list ->
+                            list.map { if (it.id == providerId) it.copy(fetchedModels = fetched, enabled = true) else it }
+                        }
+                    } else if (catalogSpec != null) {
+                        _configuredProviders.update { list ->
+                            list + ConfiguredProviderEntry(
+                                id = catalogSpec.id,
+                                name = catalogSpec.name,
+                                baseUrl = rawBaseUrl,
+                                kind = catalogSpec.kind,
+                                isCustom = false,
+                                enabled = true,
+                                fetchedModels = fetched
+                            )
+                        }
                     }
                     repo.saveConfiguredProviders(_configuredProviders.value)
                     _providers.value = repo.loadProviders()
-                    _fetchStatusByProvider.update { it + (providerId to "Loaded ${fetched.size} models") }
+                    if (_selectedProviderId.value == providerId &&
+                        (_selectedModelId.value == "default-model" || fetched.none { it.id == _selectedModelId.value })
+                    ) {
+                        selectProviderAndModel(providerId, fetched.first().id)
+                    }
+                    _fetchStatusByProvider.update { it + (providerId to "Loaded ${fetched.size} live models") }
                 }
             }.onFailure { err ->
                 _fetchStatusByProvider.update { it + (providerId to "Fetch error: ${err.message}") }
@@ -590,12 +621,12 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     fun getApiKey(providerId: String): String = repo.getApiKey(providerId)
     fun getBaseUrl(providerId: String): String = repo.getCustomBaseUrl(providerId)
 
-    // ─── Execution Target, OpenCode & SSH ────────────────────────────
+    // ─── Execution Target & Native Kobrix CLI ────────────────────────
 
     fun setExecutionTarget(target: ExecutionTarget) {
         when (target) {
-            ExecutionTarget.LOCAL_SANDBOX -> _executionTarget.value = target
-            ExecutionTarget.OPENCODE_REMOTE -> if (_openCodeConnected.value) _executionTarget.value = target else navigateTo(KobrixDestination.SETTINGS)
+            ExecutionTarget.LOCAL_SANDBOX,
+            ExecutionTarget.PROOT_CLI -> _executionTarget.value = target
             ExecutionTarget.REMOTE_SSH -> if (_sshConnected.value) _executionTarget.value = target else navigateTo(KobrixDestination.SETTINGS)
         }
         _currentFolder.value = ""
@@ -603,28 +634,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         refreshFiles()
     }
 
-    fun connectOpenCodeServer(profile: OpenCodeServerProfile) {
-        repo.saveOpenCodeProfile(profile)
-        _openCodeProfile.value = profile
-        _openCodeStatus.value = "Connecting to ${profile.serverUrl}…"
-        viewModelScope.launch {
-            openCodeClient.ping(profile).onSuccess { ver ->
-                _openCodeConnected.value = true
-                _openCodeStatus.value = "Connected ($ver)"
-                _executionTarget.value = ExecutionTarget.OPENCODE_REMOTE
-            }.onFailure { err ->
-                _openCodeConnected.value = false
-                _openCodeStatus.value = "Failed: ${err.message}"
-            }
-        }
-    }
-
-    fun disconnectOpenCodeServer() {
-        _openCodeConnected.value = false
-        _openCodeStatus.value = "Disconnected"
-        if (_executionTarget.value == ExecutionTarget.OPENCODE_REMOTE) {
-            _executionTarget.value = ExecutionTarget.LOCAL_SANDBOX
-        }
+    fun saveCustomSkill(name: String, description: String, body: String) {
+        OpenCodeWorkspaceLoader.saveWorkspaceSkill(workspace.activeDir(), name, description, body)
+        refreshOpenCodeConfig()
+        refreshFiles()
     }
 
     fun connectSsh(profile: SshProfile) {
@@ -868,8 +881,15 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             }
             is ToolchainEvent.Warn -> updateToolchain(id) { it.copy(statusMessage = "Warn: ${ev.message}") }
             is ToolchainEvent.Fail -> updateToolchain(id) { it.copy(installing = false, statusMessage = "Failed: ${ev.message}") }
-            is ToolchainEvent.Done -> updateToolchain(id) {
-                it.copy(installing = false, installed = true, statusMessage = "Installed & verified")
+            is ToolchainEvent.Done -> {
+                updateToolchain(id) {
+                    it.copy(installing = false, installed = true, statusMessage = "Installed & verified")
+                }
+                if (sandbox.isUbuntuReady()) {
+                    updateToolchain("ubuntu-proot") {
+                        it.copy(installing = false, installed = true, statusMessage = sandbox.statusSummary())
+                    }
+                }
             }
             is ToolchainEvent.Log -> updateToolchain(id) {
                 if (ev.line.isNotBlank()) it.copy(statusMessage = ev.line.take(90)) else it

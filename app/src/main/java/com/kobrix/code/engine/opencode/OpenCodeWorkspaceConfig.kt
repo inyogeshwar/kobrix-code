@@ -146,14 +146,14 @@ object OpenCodeWorkspaceLoader {
     }
 
     fun createStarterBundle(workspaceDir: File) {
-        val skillDir = File(workspaceDir, ".opencode/skills/clean-code").apply { mkdirs() }
+        val skillDir = File(workspaceDir, ".kobrix/skills/clean-code").apply { mkdirs() }
         val skillFile = File(skillDir, "SKILL.md")
         if (!skillFile.exists()) {
             skillFile.writeText(
                 """
                 ---
                 name: clean-code
-                description: Keep functions small, modular, well-typed, and test edits after changes.
+                description: Keep functions small, modular, well-typed, and verify edits in workspace.
                 ---
 
                 When editing code in this workspace:
@@ -163,7 +163,21 @@ object OpenCodeWorkspaceLoader {
                 """.trimIndent()
             )
         }
-        val cmdDir = File(workspaceDir, ".opencode/commands").apply { mkdirs() }
+        val androidSkillDir = File(workspaceDir, ".kobrix/skills/android-build").apply { mkdirs() }
+        val androidSkillFile = File(androidSkillDir, "SKILL.md")
+        if (!androidSkillFile.exists()) {
+            androidSkillFile.writeText(
+                """
+                ---
+                name: android-build
+                description: Compile and verify Android APKs on-device using Gradle 8.9 + ARM64 aapt2.
+                ---
+
+                Use `run_shell` to check `kobrix doctor`, inspect `build.gradle.kts`, and build APKs cleanly on-device with `./gradlew assembleRelease --no-daemon`.
+                """.trimIndent()
+            )
+        }
+        val cmdDir = File(workspaceDir, ".kobrix/commands").apply { mkdirs() }
         val cmdFile = File(cmdDir, "audit.md")
         if (!cmdFile.exists()) {
             cmdFile.writeText(
@@ -177,6 +191,23 @@ object OpenCodeWorkspaceLoader {
                 """.trimIndent()
             )
         }
+    }
+
+    fun saveWorkspaceSkill(workspaceDir: File, rawName: String, description: String, body: String): File {
+        val slug = rawName.lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-').ifBlank { "custom-skill" }
+        val dir = File(workspaceDir, ".kobrix/skills/$slug").apply { mkdirs() }
+        val file = File(dir, "SKILL.md")
+        file.writeText(
+            """
+            ---
+            name: $slug
+            description: ${description.ifBlank { "Custom Kobrix skill" }}
+            ---
+
+            ${body.trim()}
+            """.trimIndent()
+        )
+        return file
     }
 
     private fun splitFrontmatter(raw: String): Pair<Map<String, String>, String> {

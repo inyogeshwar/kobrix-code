@@ -24,7 +24,6 @@ import com.kobrix.code.engine.core.PermissionEngine
 import com.kobrix.code.engine.core.PromptBudget
 import com.kobrix.code.engine.core.SecretGuard
 import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
-import com.kobrix.code.engine.opencode.OpenCodeServerClient
 import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
 import com.kobrix.code.engine.sandbox.PRootSandboxManager
 import com.kobrix.code.engine.service.AgentRuntimeRegistry
@@ -53,9 +52,9 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 enum class ExecutionTarget(val label: String) {
-    LOCAL_SANDBOX("Phone"),
-    OPENCODE_REMOTE("OpenCode :4096"),
-    REMOTE_SSH("SSH PC")
+    LOCAL_SANDBOX("Phone Native"),
+    PROOT_CLI("Kobrix PRoot CLI"),
+    REMOTE_SSH("SSH VPS / PC")
 }
 
 class AgentHarness(
@@ -64,7 +63,6 @@ class AgentHarness(
     private val workspace: WorkspaceManager,
     private val sandbox: PRootSandboxManager,
     private val ssh: SshManager,
-    private val openCodeClient: OpenCodeServerClient,
     private val mcpClient: McpClient,
     private val browser: BrowserController
 ) {
@@ -84,7 +82,6 @@ class AgentHarness(
     val pendingApproval: StateFlow<PendingApproval?> = _pendingApproval.asStateFlow()
 
     private val wireHistory = mutableListOf<WireMessage>()
-    private var activeOpenCodeSessionId: String? = null
     private val webHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -94,14 +91,12 @@ class AgentHarness(
     fun clearChat() {
         stopActiveRun()
         wireHistory.clear()
-        activeOpenCodeSessionId = null
         _messages.value = emptyList()
     }
 
     fun restoreSessionMessages(restored: List<ChatMessageUi>) {
         stopActiveRun()
         wireHistory.clear()
-        activeOpenCodeSessionId = null
         restored.forEach { msg ->
             when (msg.role) {
                 MessageRole.USER -> wireHistory.add(WireMessage(role = "user", content = msg.text))
@@ -194,11 +189,6 @@ class AgentHarness(
 
         _messages.update { it + ChatMessageUi(id = UUID.randomUUID().toString(), role = MessageRole.USER, text = safePrompt + guardNote) }
 
-        if (target == ExecutionTarget.OPENCODE_REMOTE) {
-            runRemoteOpenCodeTurn(safePrompt)
-            return
-        }
-
         val providers = repo.loadProviders()
         val provider = providers.firstOrNull { it.id == repo.getSelectedProviderId() } ?: providers.first()
         val modelId = repo.getSelectedModelId()
@@ -207,8 +197,12 @@ class AgentHarness(
 
         wireHistory.add(WireMessage(role = "user", content = safePrompt))
 
-        val isLocalLlm = provider.id in listOf("ollama", "lmstudio") || baseOverride.contains("127.0.0.1") || baseOverride.contains("localhost")
-        if (apiKey.isBlank() && !isLocalLlm) {
+        val customEntry = repo.loadConfiguredProviders().firstOrNull { it.id == provider.id }
+        val isLocalOrCustom = provider.id in listOf("ollama", "lmstudio") ||
+            baseOverride.contains("127.0.0.1") ||
+            baseOverride.contains("localhost") ||
+            (customEntry?.isCustom == true && (baseOverride.isNotBlank() || provider.api.isNotBlank()))
+        if (apiKey.isBlank() && !isLocalOrCustom) {
             _messages.update {
                 it + ChatMessageUi(
                     id = UUID.randomUUID().toString(),
@@ -251,40 +245,6 @@ class AgentHarness(
         AgentRuntimeRegistry.activeJobs[runId] = job
     }
 
-    private fun runRemoteOpenCodeTurn(prompt: String) {
-        val runId = UUID.randomUUID().toString()
-        val assistantMsgId = UUID.randomUUID().toString()
-        _messages.update {
-            it + ChatMessageUi(id = assistantMsgId, role = MessageRole.ASSISTANT, text = "", isStreaming = true)
-        }
-        _isBusy.value = true
-        AgentService.updateCount(context, 1)
-
-        val job = scope.launch {
-            try {
-                val profile = repo.loadOpenCodeProfile()
-                val sid = activeOpenCodeSessionId ?: openCodeClient.createSession(profile).getOrThrow().also {
-                    activeOpenCodeSessionId = it
-                }
-                val finalText = openCodeClient.sendPromptAndStream(profile, sid, prompt) { delta ->
-                    updateAssistantMsg(assistantMsgId) { it.copy(text = it.text + delta) }
-                }.getOrThrow()
-                updateAssistantMsg(assistantMsgId) {
-                    it.copy(text = it.text.ifBlank { finalText }, isStreaming = false)
-                }
-            } catch (t: Throwable) {
-                updateAssistantMsg(assistantMsgId) {
-                    it.copy(text = "**OpenCode Error:** ${t.message}", isStreaming = false)
-                }
-            } finally {
-                AgentRuntimeRegistry.activeJobs.remove(runId)
-                _isBusy.value = false
-                AgentService.updateCount(context, 0)
-            }
-        }
-        AgentRuntimeRegistry.activeJobs[runId] = job
-    }
-
     private suspend fun runAgentLoop(
         assistantMsgId: String,
         initialProvider: com.kobrix.code.core.model.AiProviderSpec,
@@ -306,7 +266,28 @@ class AgentHarness(
         val turnSnapshots = LinkedHashMap<String, FileSnapshot>()
 
         try {
+            val baseText = StringBuilder()
+            val baseThink = StringBuilder()
             repeat(12) {
+                val turnText = StringBuilder()
+                val turnThink = StringBuilder()
+                var lastFlushMs = 0L
+
+                fun flushStreamingUi(force: Boolean = false) {
+                    val now = System.currentTimeMillis()
+                    if (!force && now - lastFlushMs < 55L) return
+                    lastFlushMs = now
+                    val fullText = baseText.toString() + turnText.toString()
+                    val fullThink = baseThink.toString() + turnThink.toString()
+                    updateAssistantMsg(assistantMsgId) {
+                        it.copy(
+                            text = fullText,
+                            thinking = fullThink,
+                            thinkingDurationMs = if (fullThink.isNotEmpty()) now - thinkStart else it.thinkingDurationMs
+                        )
+                    }
+                }
+
                 val turn = try {
                     llmClient.streamTurn(
                         provider = provider,
@@ -318,14 +299,13 @@ class AgentHarness(
                         tools = tools
                     ) { ev ->
                         when (ev) {
-                            is LlmStreamEvent.ThinkingDelta -> updateAssistantMsg(assistantMsgId) {
-                                it.copy(
-                                    thinking = it.thinking + ev.text,
-                                    thinkingDurationMs = System.currentTimeMillis() - thinkStart
-                                )
+                            is LlmStreamEvent.ThinkingDelta -> {
+                                turnThink.append(ev.text)
+                                flushStreamingUi()
                             }
-                            is LlmStreamEvent.TextDelta -> updateAssistantMsg(assistantMsgId) {
-                                it.copy(text = it.text + ev.text)
+                            is LlmStreamEvent.TextDelta -> {
+                                turnText.append(ev.text)
+                                flushStreamingUi()
                             }
                         }
                     }
@@ -343,11 +323,11 @@ class AgentHarness(
                         baseOverride = repo.getCustomBaseUrl(fallbackSpec.id)
                         modelId = fallbackSpec.models.firstOrNull()?.id ?: modelId
                         apiKey = repo.getApiKey(fallbackSpec.id)
+                        turnText.setLength(0)
+                        turnThink.setLength(0)
+                        baseText.append("\n\n*[ModelRouter: Rate-limited — auto-switched to ${fallbackSpec.name} ($modelId)]*\n\n")
                         updateAssistantMsg(assistantMsgId) {
-                            it.copy(
-                                text = it.text + "\n\n*[ModelRouter: Rate-limited — auto-switched to ${fallbackSpec.name} ($modelId)]*\n\n",
-                                modelTag = modelId
-                            )
+                            it.copy(text = baseText.toString(), modelTag = modelId)
                         }
                         llmClient.streamTurn(
                             provider = provider,
@@ -359,11 +339,13 @@ class AgentHarness(
                             tools = tools
                         ) { ev ->
                             when (ev) {
-                                is LlmStreamEvent.ThinkingDelta -> updateAssistantMsg(assistantMsgId) {
-                                    it.copy(thinking = it.thinking + ev.text, thinkingDurationMs = System.currentTimeMillis() - thinkStart)
+                                is LlmStreamEvent.ThinkingDelta -> {
+                                    turnThink.append(ev.text)
+                                    flushStreamingUi()
                                 }
-                                is LlmStreamEvent.TextDelta -> updateAssistantMsg(assistantMsgId) {
-                                    it.copy(text = it.text + ev.text)
+                                is LlmStreamEvent.TextDelta -> {
+                                    turnText.append(ev.text)
+                                    flushStreamingUi()
                                 }
                             }
                         }
@@ -371,6 +353,10 @@ class AgentHarness(
                         throw err
                     }
                 }
+
+                flushStreamingUi(force = true)
+                baseText.append(turn.assistantText)
+                baseThink.append(turn.thinkingText)
 
                 wireHistory.add(
                     WireMessage(
@@ -664,8 +650,11 @@ class AgentHarness(
 
         if (target == ExecutionTarget.REMOTE_SSH && ssh.isConnected()) {
             appendLine("Execution target: REMOTE PC via SSH (${ssh.activeProfile?.username}@${ssh.activeProfile?.host}, workspace: ${ssh.activeProfile?.remoteWorkspace})")
+        } else if (target == ExecutionTarget.PROOT_CLI) {
+            appendLine("Execution target: KOBRIX NATIVE PROOT CLI (${sandbox.statusSummary()}, workspace: ${workspace.activeDir().absolutePath})")
+            appendLine("On-device Linux CLI binary `/usr/local/bin/kobrix` and ARM64 tools are available in PRoot.")
         } else {
-            appendLine("Execution target: ON-DEVICE PHONE SANDBOX (${sandbox.statusSummary()}, workspace: ${workspace.activeDir().absolutePath})")
+            appendLine("Execution target: ON-DEVICE PHONE WORKSPACE (${sandbox.statusSummary()}, workspace: ${workspace.activeDir().absolutePath})")
         }
         appendLine("Current mode: ${mode.label} — ${mode.description}")
         if (openCode.configPath != null) {
