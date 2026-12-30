@@ -96,6 +96,7 @@ fun SettingsScreen(
     doneVoiceEnabled: Boolean = true,
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
+    connectorPresets: List<McpServerConfig> = emptyList(),
     openCodeSummary: OpenCodeConfigSummary,
     sshProfile: SshProfile,
     sshProfiles: List<SshProfile> = emptyList(),
@@ -117,9 +118,11 @@ fun SettingsScreen(
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (name: String, desc: String, body: String) -> Unit,
+    onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     onToggleMcp: (String) -> Unit,
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
+    onAddConnectorPreset: (McpServerConfig) -> Unit = {},
     onConnectSsh: (SshProfile) -> Unit,
     onSaveSshHost: (SshProfile) -> Unit = {},
     onTestSshHost: (SshProfile) -> Unit = {},
@@ -185,8 +188,8 @@ fun SettingsScreen(
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Extension,
-                            title = "Skills, commands & MCP",
-                            subtitle = "Reusable skills (${openCodeSummary.skills.size}), slash commands, MCP (${mcpServers.size})...",
+                            title = "Plugins, skills & connectors",
+                            subtitle = "${openCodeSummary.plugins.size} plugins · ${openCodeSummary.skills.size} skills · ${openCodeSummary.agents.size} agents · ${mcpServers.size} MCP",
                             onClick = { activeTopic = SettingsDetailTopic.SKILLS_MCP }
                         )
                     }
@@ -286,6 +289,7 @@ fun SettingsScreen(
                 doneVoiceEnabled = doneVoiceEnabled,
                 toolchains = toolchains,
                 mcpServers = mcpServers,
+                connectorPresets = connectorPresets,
                 openCodeSummary = openCodeSummary,
                 sshProfile = sshProfile,
                 sshProfiles = sshProfiles,
@@ -303,6 +307,7 @@ fun SettingsScreen(
                 onRecheckToolchains = onRecheckToolchains,
                 onCreateStarterSkills = onCreateStarterSkills,
                 onSaveCustomSkill = onSaveCustomSkill,
+                onTogglePlugin = onTogglePlugin,
                 onOpenShell = {
                     activeTopic = SettingsDetailTopic.NONE
                     onOpenShell()
@@ -310,6 +315,7 @@ fun SettingsScreen(
                 onToggleMcp = onToggleMcp,
                 onTestMcp = onTestMcp,
                 onAddMcp = onAddMcp,
+                onAddConnectorPreset = onAddConnectorPreset,
                 onConnectSsh = onConnectSsh,
                 onSaveSshHost = onSaveSshHost,
                 onTestSshHost = onTestSshHost,
@@ -381,6 +387,7 @@ private fun SettingsTopicSheetContent(
     doneVoiceEnabled: Boolean,
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
+    connectorPresets: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
     sshProfile: SshProfile,
     sshProfiles: List<SshProfile>,
@@ -398,10 +405,12 @@ private fun SettingsTopicSheetContent(
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (String, String, String) -> Unit,
+    onTogglePlugin: (String, Boolean) -> Unit,
     onOpenShell: () -> Unit,
     onToggleMcp: (String) -> Unit,
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
+    onAddConnectorPreset: (McpServerConfig) -> Unit,
     onConnectSsh: (SshProfile) -> Unit,
     onSaveSshHost: (SshProfile) -> Unit,
     onTestSshHost: (SshProfile) -> Unit,
@@ -466,8 +475,9 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.SKILLS_MCP -> {
+                var sectionTab by remember { mutableStateOf("plugins") }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Skills, commands & MCP", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    Text("Plugins, skills & MCP", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
                     TextButton(onClick = { showAddSkill = true }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
                         Text("Skill", color = p.crimsonPrimary)
@@ -477,65 +487,175 @@ private fun SettingsTopicSheetContent(
                         Text("MCP", color = p.crimsonPrimary)
                     }
                 }
-                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Kobrix Skills Library", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                            Text("Loaded: ${openCodeSummary.skills.size} skills, ${openCodeSummary.commands.size} slash commands", fontSize = 12.sp, color = p.textMuted)
-                        }
-                        Button(
-                            onClick = onCreateStarterSkills,
-                            colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        "plugins" to "Plugins (${openCodeSummary.plugins.size})",
+                        "skills" to "Skills (${openCodeSummary.skills.size})",
+                        "agents" to "Agents (${openCodeSummary.agents.size})",
+                        "mcp" to "MCP (${mcpServers.size})"
+                    ).forEach { (key, label) ->
+                        val active = sectionTab == key
+                        Surface(
+                            shape = CircleShape,
+                            color = if (active) p.crimsonSoft else p.cardElevated,
+                            border = BorderStroke(1.dp, if (active) p.crimsonPrimary else p.cardStroke),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { sectionTab = key }
                         ) {
-                            Text("Sync Pack", color = Color.White, fontSize = 12.sp)
+                            Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) p.crimsonPrimary else p.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                    modifier = Modifier.fillMaxWidth().height(290.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(openCodeSummary.skills, key = { it.sourcePath }) { sk ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { viewingSkill = sk },
-                            shape = RoundedCornerShape(16.dp),
-                            color = p.cardBg,
-                            border = BorderStroke(1.dp, p.cardStroke)
-                        ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(sk.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.textPrimary)
-                                        Surface(shape = CircleShape, color = p.crimsonSoft) {
-                                            Text(
-                                                if (sk.sourcePath.startsWith("assets/")) "Built-in" else "Workspace",
-                                                fontSize = 10.sp,
-                                                color = p.crimsonPrimary,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
-                                            )
-                                        }
+                    if (sectionTab == "plugins") {
+                        item {
+                            Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Workspace Customization Sync", fontWeight = FontWeight.SemiBold, color = p.textPrimary, fontSize = 13.5.sp)
+                                        Text("${openCodeSummary.rules.size} active rules · ${openCodeSummary.commands.size} slash commands", fontSize = 11.5.sp, color = p.textMuted)
                                     }
-                                    Text(sk.description, fontSize = 12.sp, color = p.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Button(
+                                        onClick = onCreateStarterSkills,
+                                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                                    ) {
+                                        Text("Sync Pack", color = Color.White, fontSize = 12.sp)
+                                    }
                                 }
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
+                            }
+                        }
+                        items(openCodeSummary.plugins, key = { it.id }) { pl ->
+                            Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(pl.displayName, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = p.textPrimary)
+                                                Surface(shape = CircleShape, color = p.crimsonSoft) {
+                                                    Text(
+                                                        if (pl.isBuiltIn) "Built-in" else "Workspace",
+                                                        fontSize = 10.sp,
+                                                        color = p.crimsonPrimary,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(pl.description, fontSize = 12.sp, color = p.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Switch(checked = pl.enabled, onCheckedChange = { onTogglePlugin(pl.id, it) })
+                                    }
+                                    Text(
+                                        text = "${pl.skills.size} skills · ${pl.agents.size} agents · ${pl.rules.size} rules · v${pl.version}",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        color = p.emeraldBadge
+                                    )
+                                }
                             }
                         }
                     }
-                    items(mcpServers, key = { it.id }) { srv ->
-                        Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (sectionTab == "skills") {
+                        items(openCodeSummary.skills, key = { it.sourcePath }) { sk ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable { viewingSkill = sk },
+                                shape = RoundedCornerShape(16.dp),
+                                color = p.cardBg,
+                                border = BorderStroke(1.dp, p.cardStroke)
+                            ) {
+                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("MCP · ${srv.name}", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                        Text(srv.url, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.crimsonPrimary)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(sk.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.textPrimary)
+                                            Surface(shape = CircleShape, color = p.crimsonSoft) {
+                                                Text(
+                                                    sk.pluginId ?: if (sk.sourcePath.startsWith("assets/")) "Built-in" else "Workspace",
+                                                    fontSize = 10.sp,
+                                                    color = p.crimsonPrimary,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(sk.description, fontSize = 12.sp, color = p.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Switch(checked = srv.enabled, onCheckedChange = { onToggleMcp(srv.id) })
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(srv.lastStatus, fontSize = 11.5.sp, color = p.textMuted, modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { onTestMcp(srv.id) }) {
-                                        Text("Ping tools", color = p.crimsonPrimary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    if (sectionTab == "agents") {
+                        items(openCodeSummary.agents, key = { it.name }) { ag ->
+                            Surface(shape = RoundedCornerShape(16.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(ag.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.textPrimary)
+                                        Surface(shape = CircleShape, color = if (ag.readOnly) p.emeraldSoft else p.crimsonSoft) {
+                                            Text(
+                                                if (ag.readOnly) "Read-only" else "Read/Write",
+                                                fontSize = 10.sp,
+                                                color = if (ag.readOnly) p.emeraldBadge else p.crimsonPrimary,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                        ag.pluginId?.let { pid ->
+                                            Surface(shape = CircleShape, color = p.cardElevated) {
+                                                Text(pid, fontSize = 10.sp, color = p.textMuted, modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp))
+                                            }
+                                        }
+                                    }
+                                    Text(ag.description, fontSize = 12.sp, color = p.textMuted)
+                                }
+                            }
+                        }
+                    }
+                    if (sectionTab == "mcp") {
+                        items(mcpServers, key = { it.id }) { srv ->
+                            Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("MCP · ${srv.name}", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                            Text(srv.url, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.crimsonPrimary)
+                                        }
+                                        Switch(checked = srv.enabled, onCheckedChange = { onToggleMcp(srv.id) })
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(srv.lastStatus, fontSize = 11.5.sp, color = p.textMuted, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = { onTestMcp(srv.id) }) {
+                                            Text("Ping tools", color = p.crimsonPrimary, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val missingPresets = connectorPresets.filter { preset -> mcpServers.none { it.url == preset.url } }
+                        if (missingPresets.isNotEmpty()) {
+                            item {
+                                Text("Quick Connector Presets", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.textPrimary, modifier = Modifier.padding(top = 4.dp))
+                            }
+                            items(missingPresets, key = { it.id }) { preset ->
+                                Surface(shape = RoundedCornerShape(16.dp), color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {
+                                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(preset.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = p.textPrimary)
+                                            Text(preset.description, fontSize = 11.5.sp, color = p.textMuted, maxLines = 2)
+                                        }
+                                        TextButton(onClick = { onAddConnectorPreset(preset) }) {
+                                            Text("+ Add", color = p.crimsonPrimary, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -822,7 +942,7 @@ private fun SettingsTopicSheetContent(
                 Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kobrix Code · v1.3.0", fontWeight = FontWeight.Bold, color = p.textPrimary)
+                        Text("Kobrix Code · v1.3.1", fontWeight = FontWeight.Bold, color = p.textPrimary)
                         Text("AI coding agent and game creator that runs on your phone.", fontSize = 12.5.sp, color = p.textSecondary)
                         Text("Workspace ($activeWorkspace): $activeWorkspacePath", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
                         HorizontalDivider(color = p.dividerHairline)

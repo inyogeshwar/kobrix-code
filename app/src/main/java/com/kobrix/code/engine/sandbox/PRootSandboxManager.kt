@@ -23,19 +23,20 @@ import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 
 /**
- * Self-contained Android PRoot Linux subsystem manager.
- * Ports proven Android 10-16 PRoot bindings from AgentMT (PROOT_NO_SECCOMP=1,
- * /dev/fd, /dev/shm, conditional /proc shims, hardlink + symlink extraction,
- * APT sandbox root fix) and drops a native `kobrix` helper inside `/usr/local/bin/kobrix`.
+ * Self-contained Android PRoot / uProot Linux subsystem manager.
+ * Uses patched ARM64 native binaries (`libproot.so` -> `libtalloc.so` + `libandroid-shmem.so` + `libproot-loader.so`)
+ * with automatic fallback to static `libuproot.so`, conditional `/proc` shims, `/dev/fd` + `/dev/shm` binds,
+ * sticky `/tmp` (`01777`), and APT `_apt` sandbox override.
  */
 class PRootSandboxManager(private val context: Context) {
 
     private val sandboxRoot = File(context.filesDir, "sandbox").apply { mkdirs() }
     private val rootfsDir = File(sandboxRoot, "ubuntu-rootfs")
     private val tmpDir = File(sandboxRoot, "tmp").apply { mkdirs() }
-    private val shmDir = File(tmpDir, "shm").apply { mkdirs() }
     private val fakeProcDir = File(sandboxRoot, "fake-proc").apply { mkdirs() }
-    private val libDir = File(sandboxRoot, "lib").apply { mkdirs() }
+
+    @Volatile
+    private var preferUproot: Boolean = false
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -66,7 +67,7 @@ class PRootSandboxManager(private val context: Context) {
 
     fun statusSummary(): String = when {
         isUbuntuReady() -> buildString {
-            append("Ubuntu 24.04 PRoot Ready")
+            append(if (preferUproot) "Ubuntu 24.04 uProot Ready" else "Ubuntu 24.04 PRoot Ready")
             if (isApkBuildKitReady()) append(" · APK BuildKit")
             if (isCraftReady()) append(" · Craft")
             if (isReaReady()) append(" · REA")
@@ -77,9 +78,13 @@ class PRootSandboxManager(private val context: Context) {
     suspend fun installUbuntuRootfs(onEvent: suspend (ToolchainEvent) -> Unit): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                onEvent(ToolchainEvent.Step(1, 4, "Preparing Android PRoot runtime"))
-                val prootExe = resolveProotExecutable()
-                    ?: error("PRoot native binary (libproot.so) not found in APK native libs")
+                onEvent(ToolchainEvent.Step(1, 4, "Checking Android native PRoot / uProot binaries"))
+                val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+                val prootExe = File(nativeDir, "libproot.so")
+                val uprootExe = File(nativeDir, "libuproot.so")
+                if (!prootExe.exists() && !uprootExe.exists()) {
+                    error("Neither libproot.so nor libuproot.so found in ${nativeDir.absolutePath}")
+                }
 
                 if (rootfsDir.exists()) {
                     onEvent(ToolchainEvent.Log("Cleaning previous incomplete rootfs…"))
@@ -96,7 +101,7 @@ class PRootSandboxManager(private val context: Context) {
                             val pct = (downloaded * 100L) / total
                             if (pct >= lastPct + 10) {
                                 lastPct = pct
-                                kotlinx.coroutines.runBlocking {
+                                runBlocking {
                                     onEvent(ToolchainEvent.Log("Downloading Ubuntu 24.04… $pct% (${downloaded / (1024 * 1024)} MB)"))
                                 }
                             }
@@ -104,7 +109,7 @@ class PRootSandboxManager(private val context: Context) {
                             val mb = downloaded / (1024 * 1024)
                             if (mb > lastPct) {
                                 lastPct = mb
-                                kotlinx.coroutines.runBlocking {
+                                runBlocking {
                                     onEvent(ToolchainEvent.Log("Downloading Ubuntu 24.04… $mb MB"))
                                 }
                             }
@@ -116,7 +121,7 @@ class PRootSandboxManager(private val context: Context) {
                         val mb = downloaded / (1024 * 1024)
                         if (mb > lastPct) {
                             lastPct = mb
-                            kotlinx.coroutines.runBlocking {
+                            runBlocking {
                                 onEvent(ToolchainEvent.Log("Downloading fallback rootfs… $mb MB"))
                             }
                         }
@@ -140,22 +145,46 @@ class PRootSandboxManager(private val context: Context) {
                     error("Ubuntu extraction finished without /bin/bash")
                 }
 
-                onEvent(ToolchainEvent.Step(4, 4, "Verifying PRoot shell & installing Kobrix CLI"))
-                val verifyProc = buildProotProcess(
-                    prootExe = prootExe,
-                    command = "uname -m && cat /etc/os-release | head -n 2 && kobrix --version",
-                    workDir = sandboxRoot,
-                    bindWorkspace = null
-                )
-                val out = verifyProc.inputStream.bufferedReader().readText().trim()
-                val exit = verifyProc.waitFor()
+                onEvent(ToolchainEvent.Step(4, 4, "Verifying sandbox shell & Kobrix CLI"))
+                val (exit, out) = runVerifiedProbe(onEvent)
                 if (exit != 0) {
-                    error("PRoot verification failed (exit $exit): $out")
+                    error("Rootfs verification failed (exit $exit): $out")
                 }
                 onEvent(ToolchainEvent.Log(out.lines().joinToString(" · ")))
                 onEvent(ToolchainEvent.Done)
             }
         }
+
+    private suspend fun runVerifiedProbe(onEvent: suspend (ToolchainEvent) -> Unit): Pair<Int, String> {
+        val probeCmd = "uname -m && cat /etc/os-release | head -n 2 && kobrix --version"
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val prootExe = File(nativeDir, "libproot.so")
+        val uprootExe = File(nativeDir, "libuproot.so")
+
+        if (prootExe.exists()) {
+            val proc = buildGuestProcess(useUproot = false, command = probeCmd, workDir = sandboxRoot, bindWorkspace = null)
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            val exit = proc.waitFor()
+            if (exit == 0) {
+                preferUproot = false
+                return 0 to out
+            }
+            onEvent(ToolchainEvent.Warn("PRoot probe returned $exit ($out); trying static uProot engine…"))
+            if (!uprootExe.exists()) return exit to out
+        }
+
+        if (uprootExe.exists()) {
+            val proc = buildGuestProcess(useUproot = true, command = probeCmd, workDir = sandboxRoot, bindWorkspace = null)
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            val exit = proc.waitFor()
+            if (exit == 0) {
+                preferUproot = true
+            }
+            return exit to out
+        }
+
+        return 1 to "No working PRoot/uProot binary available"
+    }
 
     suspend fun runToolchainScript(
         assetPath: String,
@@ -179,20 +208,21 @@ class PRootSandboxManager(private val context: Context) {
                 }
             }
             ensureRuntimeConfig()
-            val prootExe = resolveProotExecutable() ?: error("libproot.so unavailable")
 
-            val scriptFile = File(tmpDir, "run_${System.currentTimeMillis()}.sh")
+            // Write script directly inside rootfs /tmp so we never shadow rootfs /tmp permissions
+            val guestTmpDir = File(rootfsDir, "tmp").apply { mkdirs() }
+            val scriptName = "run_${System.currentTimeMillis()}.sh"
+            val scriptFile = File(guestTmpDir, scriptName)
             scriptFile.writeText(scriptText.replace("\r\n", "\n"))
             scriptFile.setExecutable(true, false)
 
             val tailLines = ArrayDeque<String>(24)
             var lastStepFailure: String? = null
-            val proc = buildProotProcess(
-                prootExe = prootExe,
-                command = "bash /tmp/${scriptFile.name}",
+            val proc = buildGuestProcess(
+                useUproot = preferUproot,
+                command = "bash /tmp/$scriptName",
                 workDir = sandboxRoot,
-                bindWorkspace = null,
-                bindTmp = true
+                bindWorkspace = null
             )
             proc.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { rawLine ->
@@ -205,7 +235,7 @@ class PRootSandboxManager(private val context: Context) {
                     if (ev is ToolchainEvent.Fail) {
                         lastStepFailure = ev.message
                     }
-                    kotlinx.coroutines.runBlocking { onEvent(ev) }
+                    runBlocking { onEvent(ev) }
                 }
             }
             val code = proc.waitFor()
@@ -222,12 +252,12 @@ class PRootSandboxManager(private val context: Context) {
 
     suspend fun exec(command: String, workspaceDir: File): String = withContext(Dispatchers.IO) {
         if (isUbuntuReady()) {
-            val prootExe = resolveProotExecutable()
-            if (prootExe != null) {
+            val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+            if (File(nativeDir, "libproot.so").exists() || File(nativeDir, "libuproot.so").exists()) {
                 return@withContext runCatching {
                     ensureRuntimeConfig()
-                    val proc = buildProotProcess(
-                        prootExe = prootExe,
+                    val proc = buildGuestProcess(
+                        useUproot = preferUproot,
                         command = command,
                         workDir = workspaceDir,
                         bindWorkspace = workspaceDir
@@ -252,29 +282,16 @@ class PRootSandboxManager(private val context: Context) {
         return if (out.isBlank()) "[exit $exit]" else if (exit == 0) out.trimEnd() else "${out.trimEnd()}\n[exit $exit]"
     }
 
-    private fun resolveProotExecutable(): File? {
-        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
-        val candidate = File(nativeDir, "libproot.so")
-        if (candidate.exists()) {
-            candidate.setExecutable(true, false)
-            return candidate
-        }
-        val alt = File(libDir, "proot")
-        return if (alt.exists()) alt else null
-    }
-
     private fun ensureRuntimeConfig() {
         tmpDir.mkdirs()
-        shmDir.mkdirs()
         fakeProcDir.mkdirs()
 
-        // Ensure rootfs mountpoints & temp exist
         listOf("dev", "proc", "sys", "tmp", "root", "root/.local/bin", "workspace", "usr/local/bin", "etc/apt/apt.conf.d").forEach {
             File(rootfsDir, it).mkdirs()
         }
-        File(rootfsDir, "tmp").setExecutable(true, false)
+        runCatching { Os.chmod(File(rootfsDir, "tmp").absolutePath, "1777".toInt(8)) }
+            .onFailure { File(rootfsDir, "tmp").setExecutable(true, false) }
 
-        // Replace dangling systemd-resolved symlink if present
         val resolv = File(rootfsDir, "etc/resolv.conf")
         if (Files.isSymbolicLink(resolv.toPath()) || !resolv.exists()) {
             runCatching { Files.deleteIfExists(resolv.toPath()) }
@@ -283,10 +300,9 @@ class PRootSandboxManager(private val context: Context) {
 
         val hosts = File(rootfsDir, "etc/hosts")
         if (!hosts.exists()) {
-            hosts.writeText("127.0.0.1 localhost\n::1 localhost\n")
+            hosts.writeText("127.0.0.1 localhost\n::1 localhost ip6-localhost\n")
         }
 
-        // Critical for PRoot: disable _apt user sandbox so `apt-get update/install` works without real root UIDs
         val aptConf = File(rootfsDir, "etc/apt/apt.conf.d/99kobrix-proot")
         aptConf.writeText(
             """
@@ -297,7 +313,6 @@ class PRootSandboxManager(private val context: Context) {
             """.trimIndent() + "\n"
         )
 
-        // Ensure executable bits on critical binaries (some extractors / Android SELinux strip +x)
         listOf(
             "bin/bash", "bin/sh", "usr/bin/bash", "usr/bin/sh", "usr/bin/env",
             "usr/bin/apt-get", "usr/bin/dpkg", "bin/ls", "bin/mkdir", "bin/rm", "bin/cp", "bin/mv"
@@ -308,12 +323,10 @@ class PRootSandboxManager(private val context: Context) {
             }
         }
 
-        // Install native Kobrix CLI helper binary into /usr/local/bin/kobrix (replaces OpenCode CLI)
         val kobrixCli = File(rootfsDir, "usr/local/bin/kobrix")
         kobrixCli.writeText(KOBRIX_CLI_SCRIPT)
         kobrixCli.setExecutable(true, false)
 
-        // Prepare conditional fake /proc shims only when kernel restricts direct reads
         writeFakeProcFiles()
     }
 
@@ -332,28 +345,48 @@ class PRootSandboxManager(private val context: Context) {
         }
     }
 
-    private fun canReadHostProc(name: String): Boolean = runCatching {
-        File("/proc/$name").inputStream().use { it.read() } >= 0
+    private fun canReadHostProc(path: String): Boolean = runCatching {
+        File(path).inputStream().use { it.read() } >= 0
     }.getOrDefault(false)
 
-    private fun buildProotProcess(
-        prootExe: File,
+    private fun buildGuestProcess(
+        useUproot: Boolean,
         command: String,
         workDir: File,
-        bindWorkspace: File? = null,
-        bindTmp: Boolean = false
+        bindWorkspace: File? = null
     ): Process {
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val loader = File(nativeDir, "libproot-loader.so")
-        val args = mutableListOf(
-            prootExe.absolutePath,
-            "--kill-on-exit",
-            "--link2symlink",
-            "--sysvipc",
-            "-L",
-            "--kernel-release=6.6.0-Kobrix",
-            "-0",
-            "-r", rootfsDir.absolutePath,
+        val exeFile = if (useUproot && File(nativeDir, "libuproot.so").exists()) {
+            File(nativeDir, "libuproot.so")
+        } else {
+            File(nativeDir, "libproot.so")
+        }
+        val usingUproot = exeFile.name == "libuproot.so"
+
+        val args = if (usingUproot) {
+            mutableListOf(
+                exeFile.absolutePath,
+                "--kill-on-exit",
+                "--kernel-release=6.6.0-Kobrix",
+                "-0",
+                "-r", rootfsDir.absolutePath
+            )
+        } else {
+            mutableListOf(
+                exeFile.absolutePath,
+                "--kill-on-exit",
+                "--link2symlink",
+                "--sysvipc",
+                "-L",
+                "--kernel-release=6.6.0-Kobrix",
+                "-0",
+                "-r", rootfsDir.absolutePath
+            )
+        }
+
+        val rootTmp = File(rootfsDir, "tmp").apply { mkdirs() }
+        args += listOf(
             "-b", "/dev",
             "-b", "/proc",
             "-b", "/sys",
@@ -361,17 +394,19 @@ class PRootSandboxManager(private val context: Context) {
             "-b", "/proc/self/fd/0:/dev/stdin",
             "-b", "/proc/self/fd/1:/dev/stdout",
             "-b", "/proc/self/fd/2:/dev/stderr",
-            "-b", "${shmDir.absolutePath}:/dev/shm"
+            "-b", "${rootTmp.absolutePath}:/dev/shm"
         )
 
-        listOf("loadavg", "stat", "uptime", "version", "vmstat", "cap_last_cap").forEach { name ->
-            if (!canReadHostProc(name)) {
+        listOf("loadavg", "stat", "uptime", "version", "vmstat").forEach { name ->
+            if (!canReadHostProc("/proc/$name")) {
                 args += listOf("-b", "${File(fakeProcDir, name).absolutePath}:/proc/$name")
             }
         }
+        if (!canReadHostProc("/proc/sys/kernel/cap_last_cap")) {
+            args += listOf("-b", "${File(fakeProcDir, "cap_last_cap").absolutePath}:/proc/sys/kernel/cap_last_cap")
+        }
         if (File("/storage").exists()) args += listOf("-b", "/storage")
         if (File("/sdcard").exists()) args += listOf("-b", "/sdcard")
-        if (bindTmp) args += listOf("-b", "${tmpDir.absolutePath}:/tmp")
 
         val guestCwd = if (bindWorkspace != null) {
             args += listOf("-b", "${bindWorkspace.absolutePath}:/workspace")
@@ -380,6 +415,7 @@ class PRootSandboxManager(private val context: Context) {
             "/root"
         }
         args += listOf("-w", guestCwd)
+        if (usingUproot) args += "--"
 
         val envExe = if (File(rootfsDir, "usr/bin/env").exists() || Files.isSymbolicLink(File(rootfsDir, "usr/bin/env").toPath())) {
             "/usr/bin/env"
@@ -403,6 +439,7 @@ class PRootSandboxManager(private val context: Context) {
             "USER=root",
             "TERM=xterm-256color",
             "LANG=C.UTF-8",
+            "TMPDIR=/tmp",
             "DEBIAN_FRONTEND=noninteractive",
             "JAVA_HOME=$javaHome",
             androidHome,
@@ -415,12 +452,16 @@ class PRootSandboxManager(private val context: Context) {
             .redirectErrorStream(true)
             .apply {
                 val env = environment()
-                env["PROOT_NO_SECCOMP"] = "1"
-                env["PROOT_TMP_DIR"] = tmpDir.absolutePath
-                env["LD_LIBRARY_PATH"] = "${libDir.absolutePath}:${nativeDir.absolutePath}"
-                if (loader.exists()) {
-                    loader.setExecutable(true, false)
-                    env["PROOT_LOADER"] = loader.absolutePath
+                if (usingUproot) {
+                    env["UPROOT_TMP_DIR"] = tmpDir.absolutePath
+                } else {
+                    env["PROOT_NO_SECCOMP"] = "1"
+                    env["PROOT_TMP_DIR"] = tmpDir.absolutePath
+                    env["LD_LIBRARY_PATH"] = nativeDir.absolutePath
+                    if (loader.exists()) {
+                        loader.setExecutable(true, false)
+                        env["PROOT_LOADER"] = loader.absolutePath
+                    }
                 }
             }
             .start()
@@ -429,7 +470,7 @@ class PRootSandboxManager(private val context: Context) {
     private fun downloadFile(url: String, dest: File, onProgress: (Long, Long) -> Unit) {
         val req = Request.Builder()
             .url(url)
-            .header("User-Agent", "KobrixCode/1.2 Android-PRoot")
+            .header("User-Agent", "KobrixCode/1.3 Android-PRoot")
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("HTTP ${resp.code} downloading $url")
@@ -475,6 +516,7 @@ class PRootSandboxManager(private val context: Context) {
                                 when {
                                     entry.isDirectory -> {
                                         outFile.mkdirs()
+                                        runCatching { Os.chmod(outFile.absolutePath, entry.mode and 0xFFF) }
                                     }
                                     entry.isSymbolicLink -> {
                                         outFile.parentFile?.mkdirs()
@@ -504,7 +546,7 @@ class PRootSandboxManager(private val context: Context) {
                                             Files.deleteIfExists(outFile.toPath())
                                         }
                                         FileOutputStream(outFile).use { fos -> tis.copyTo(fos) }
-                                        val mode = entry.mode and 0x1FF
+                                        val mode = entry.mode and 0xFFF
                                         runCatching { Os.chmod(outFile.absolutePath, mode) }
                                         if ((entry.mode and 0b001000000) != 0) {
                                             outFile.setExecutable(true, false)
@@ -547,10 +589,10 @@ class PRootSandboxManager(private val context: Context) {
         private val KOBRIX_CLI_SCRIPT = """
 #!/usr/bin/env bash
 set -e
-VERSION="1.2.0-mobile"
+VERSION="1.3.1-mobile"
 case "${'$'}{1:-status}" in
   --version|-v)
-    echo "kobrix-cli ${'$'}VERSION (on-device ARM64 PRoot)"
+    echo "kobrix-cli ${'$'}VERSION (on-device ARM64 sandbox)"
     ;;
   doctor|env)
     echo "=== Kobrix CLI Environment ==="
