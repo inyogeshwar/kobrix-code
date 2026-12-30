@@ -42,33 +42,28 @@ fun KobrixMascot(
 ) {
     val inf = rememberInfiniteTransition(label = "mascot")
     val bob by inf.animateFloat(
-        initialValue = -1.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = -1.0f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "bob"
     )
-    val waveAngle by inf.animateFloat(
-        initialValue = -16f,
-        targetValue = 18f,
-        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "wave"
-    )
-    val pulse by inf.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
-
-    var blinking by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(3400)
-            blinking = true
-            delay(130)
-            blinking = false
-        }
-    }
+    val waveAngle = if (state == MascotState.CODING || state == MascotState.CELEBRATING) {
+        inf.animateFloat(
+            initialValue = -10f,
+            targetValue = 12f,
+            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "wave"
+        ).value
+    } else 4f
+    val pulse = if (state == MascotState.THINKING || state == MascotState.CELEBRATING) {
+        inf.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.1f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "pulse"
+        ).value
+    } else 1f
+    val blinking = false
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width

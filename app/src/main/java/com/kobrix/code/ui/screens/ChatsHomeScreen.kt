@@ -204,7 +204,7 @@ fun ChatsHomeScreen(
                             Spacer(Modifier.width(7.dp))
                             val targetTag = when (executionTarget) {
                                 ExecutionTarget.LOCAL_SANDBOX -> "Kobrix CLI agent"
-                                ExecutionTarget.OPENCODE_REMOTE -> "OpenCode :4096"
+                                ExecutionTarget.PROOT_CLI -> "Kobrix PRoot CLI"
                                 ExecutionTarget.REMOTE_SSH -> "SSH remote agent"
                             }
                             Text(

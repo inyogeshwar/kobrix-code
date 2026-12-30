@@ -146,9 +146,24 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length, messages.lastOrNull()?.toolExecutions?.size) {
+    LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    val lastMsg = messages.lastOrNull()
+    LaunchedEffect(
+        lastMsg?.isStreaming,
+        lastMsg?.text?.length,
+        lastMsg?.thinking?.length,
+        lastMsg?.toolExecutions?.size
+    ) {
+        if (messages.isNotEmpty()) {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            if (lastVisible >= messages.lastIndex - 1) {
+                listState.scrollToItem(messages.lastIndex, 100_000)
+            }
         }
     }
 

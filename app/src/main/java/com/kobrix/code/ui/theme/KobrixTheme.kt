@@ -165,23 +165,37 @@ object KobrixColors {
 
 private val KobrixTypography = Typography(
     headlineMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        letterSpacing = (-0.5).sp
+        fontSize = 27.sp,
+        lineHeight = 33.sp,
+        letterSpacing = (-0.6).sp
     ),
     titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        letterSpacing = (-0.3).sp
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.4).sp
     ),
     titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.5.sp,
-        letterSpacing = (-0.1).sp
+        lineHeight = 22.sp,
+        letterSpacing = (-0.15).sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 15.sp,
+        lineHeight = 22.5.sp,
+        letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
-        fontSize = 14.5.sp,
-        lineHeight = 21.sp
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 14.2.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.05.sp
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Monospace,

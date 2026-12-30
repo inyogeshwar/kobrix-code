@@ -2,6 +2,8 @@ package com.kobrix.code.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -58,9 +60,6 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val doneVoiceEnabled by vm.doneVoiceEnabled.collectAsState()
     val executionTarget by vm.executionTarget.collectAsState()
     val openCodeSummary by vm.openCodeSummary.collectAsState()
-    val openCodeProfile by vm.openCodeProfile.collectAsState()
-    val openCodeConnected by vm.openCodeConnected.collectAsState()
-    val openCodeStatus by vm.openCodeStatus.collectAsState()
     val sshProfile by vm.sshProfile.collectAsState()
     val sshConnected by vm.sshConnected.collectAsState()
     val sshStatus by vm.sshStatus.collectAsState()
@@ -100,7 +99,10 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = dest,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(140)) togetherWith fadeOut(animationSpec = tween(90)))
+                    .using(SizeTransform(clip = false))
+            },
             label = "nav"
         ) { screen ->
             when (screen) {
@@ -167,9 +169,6 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         toolchains = toolchains,
                         mcpServers = mcpServers,
                         openCodeSummary = openCodeSummary,
-                        openCodeProfile = openCodeProfile,
-                        openCodeConnected = openCodeConnected,
-                        openCodeStatus = openCodeStatus,
                         sshProfile = sshProfile,
                         sshConnected = sshConnected,
                         sshStatus = sshStatus,
@@ -186,11 +185,10 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onInstallToolchain = { vm.triggerToolchainInstall(it) },
                         onRecheckToolchains = { vm.recheckToolchains() },
                         onCreateStarterSkills = { vm.createStarterSkillsAndCommands() },
+                        onSaveCustomSkill = { n, d, b -> vm.saveCustomSkill(n, d, b) },
                         onToggleMcp = { vm.toggleMcpServer(it) },
                         onTestMcp = { vm.testMcpServer(it) },
                         onAddMcp = { n, u, d -> vm.addMcpServer(n, u, d) },
-                        onConnectOpenCode = { vm.connectOpenCodeServer(it) },
-                        onDisconnectOpenCode = { vm.disconnectOpenCodeServer() },
                         onConnectSsh = { vm.connectSsh(it) },
                         onDisconnectSsh = { vm.disconnectSsh() }
                     )
@@ -317,11 +315,19 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
         SelectModelSheet(
             providers = providers,
             configuredProviders = configuredProviders,
+            fetchStatusByProvider = fetchStatusByProvider,
+            getApiKey = { vm.getApiKey(it) },
             selectedProviderId = selectedProviderId,
             selectedModelId = selectedModelId,
             reasoningEffort = reasoningEffort,
             agentMode = agentMode,
             onSelectModel = { pid, mid -> vm.selectProviderAndModel(pid, mid) },
+            onActivateProviderModel = { spec, mid ->
+                vm.activateCatalogProvider(spec)
+                vm.selectProviderAndModel(spec.id, mid)
+            },
+            onFetchModels = { vm.fetchModelsForProvider(it) },
+            onOpenProvidersSettings = { vm.navigateTo(KobrixDestination.PROVIDERS) },
             onSelectEffort = { vm.setReasoningEffort(it) },
             onSelectMode = { vm.setAgentMode(it) },
             onDismiss = { showModelSheet = false }

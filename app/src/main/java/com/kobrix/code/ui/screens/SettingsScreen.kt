@@ -71,7 +71,7 @@ import com.kobrix.code.core.model.McpServerConfig
 import com.kobrix.code.core.model.ToolchainItem
 import com.kobrix.code.engine.ExecutionTarget
 import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
-import com.kobrix.code.engine.opencode.OpenCodeServerProfile
+import com.kobrix.code.engine.opencode.WorkspaceSkill
 import com.kobrix.code.engine.ssh.SshProfile
 import com.kobrix.code.ui.theme.KobrixAuraBackground
 import com.kobrix.code.ui.theme.LocalKobrixPalette
@@ -94,9 +94,6 @@ fun SettingsScreen(
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
-    openCodeProfile: OpenCodeServerProfile,
-    openCodeConnected: Boolean,
-    openCodeStatus: String,
     sshProfile: SshProfile,
     sshConnected: Boolean,
     sshStatus: String,
@@ -113,11 +110,10 @@ fun SettingsScreen(
     onInstallToolchain: (String) -> Unit,
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
+    onSaveCustomSkill: (name: String, desc: String, body: String) -> Unit,
     onToggleMcp: (String) -> Unit,
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
-    onConnectOpenCode: (OpenCodeServerProfile) -> Unit,
-    onDisconnectOpenCode: () -> Unit,
     onConnectSsh: (SshProfile) -> Unit,
     onDisconnectSsh: () -> Unit
 ) {
@@ -199,7 +195,7 @@ fun SettingsScreen(
                         SettingsMenuRow(
                             icon = Icons.Rounded.Bolt,
                             title = "Kobrix CLI agent",
-                            subtitle = "Phone PRoot, OpenCode :4096, Remote SSH...",
+                            subtitle = "Phone Native, Ubuntu PRoot CLI, Optional SSH VPS...",
                             onClick = { activeTopic = SettingsDetailTopic.CLI_AGENT }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
@@ -272,9 +268,6 @@ fun SettingsScreen(
                 toolchains = toolchains,
                 mcpServers = mcpServers,
                 openCodeSummary = openCodeSummary,
-                openCodeProfile = openCodeProfile,
-                openCodeConnected = openCodeConnected,
-                openCodeStatus = openCodeStatus,
                 sshProfile = sshProfile,
                 sshConnected = sshConnected,
                 sshStatus = sshStatus,
@@ -287,6 +280,7 @@ fun SettingsScreen(
                 onInstallToolchain = onInstallToolchain,
                 onRecheckToolchains = onRecheckToolchains,
                 onCreateStarterSkills = onCreateStarterSkills,
+                onSaveCustomSkill = onSaveCustomSkill,
                 onOpenShell = {
                     activeTopic = SettingsDetailTopic.NONE
                     onOpenShell()
@@ -294,8 +288,6 @@ fun SettingsScreen(
                 onToggleMcp = onToggleMcp,
                 onTestMcp = onTestMcp,
                 onAddMcp = onAddMcp,
-                onConnectOpenCode = onConnectOpenCode,
-                onDisconnectOpenCode = onDisconnectOpenCode,
                 onConnectSsh = onConnectSsh,
                 onDisconnectSsh = onDisconnectSsh
             )
@@ -362,9 +354,6 @@ private fun SettingsTopicSheetContent(
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
-    openCodeProfile: OpenCodeServerProfile,
-    openCodeConnected: Boolean,
-    openCodeStatus: String,
     sshProfile: SshProfile,
     sshConnected: Boolean,
     sshStatus: String,
@@ -377,17 +366,18 @@ private fun SettingsTopicSheetContent(
     onInstallToolchain: (String) -> Unit,
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
+    onSaveCustomSkill: (String, String, String) -> Unit,
     onOpenShell: () -> Unit,
     onToggleMcp: (String) -> Unit,
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
-    onConnectOpenCode: (OpenCodeServerProfile) -> Unit,
-    onDisconnectOpenCode: () -> Unit,
     onConnectSsh: (SshProfile) -> Unit,
     onDisconnectSsh: () -> Unit
 ) {
     val p = LocalKobrixPalette.current
     var showAddMcp by remember { mutableStateOf(false) }
+    var showAddSkill by remember { mutableStateOf(false) }
+    var viewingSkill by remember { mutableStateOf<WorkspaceSkill?>(null) }
 
     Column(
         modifier = Modifier
@@ -440,32 +430,65 @@ private fun SettingsTopicSheetContent(
             SettingsDetailTopic.SKILLS_MCP -> {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Skills, commands & MCP", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showAddSkill = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
+                        Text("Skill", color = p.crimsonPrimary)
+                    }
                     TextButton(onClick = { showAddMcp = true }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
-                        Text("Add MCP", color = p.crimsonPrimary)
+                        Text("MCP", color = p.crimsonPrimary)
                     }
                 }
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Starter .opencode Skills Pack", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                            Text("Loaded: ${openCodeSummary.skills.size} skills, ${openCodeSummary.commands.size} commands", fontSize = 12.sp, color = p.textMuted)
+                            Text("Kobrix Skills Library", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                            Text("Loaded: ${openCodeSummary.skills.size} skills, ${openCodeSummary.commands.size} slash commands", fontSize = 12.sp, color = p.textMuted)
                         }
                         Button(
                             onClick = onCreateStarterSkills,
                             colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
                         ) {
-                            Text("Install", color = Color.White)
+                            Text("Sync Pack", color = Color.White, fontSize = 12.sp)
                         }
                     }
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(openCodeSummary.skills, key = { it.sourcePath }) { sk ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable { viewingSkill = sk },
+                            shape = RoundedCornerShape(16.dp),
+                            color = p.cardBg,
+                            border = BorderStroke(1.dp, p.cardStroke)
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(sk.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.textPrimary)
+                                        Surface(shape = CircleShape, color = p.crimsonSoft) {
+                                            Text(
+                                                if (sk.sourcePath.startsWith("assets/")) "Built-in" else "Workspace",
+                                                fontSize = 10.sp,
+                                                color = p.crimsonPrimary,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(sk.description, fontSize = 12.sp, color = p.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
+                            }
+                        }
+                    }
                     items(mcpServers, key = { it.id }) { srv ->
                         Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(srv.name, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                        Text("MCP · ${srv.name}", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
                                         Text(srv.url, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.crimsonPrimary)
                                     }
                                     Switch(checked = srv.enabled, onCheckedChange = { onToggleMcp(srv.id) })
@@ -484,7 +507,7 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.CLI_AGENT -> {
-                Text("Kobrix CLI agent & Targets", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Text("Kobrix Native CLI Engine", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExecutionTarget.entries.forEach { t ->
@@ -496,14 +519,27 @@ private fun SettingsTopicSheetContent(
                                 border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke)
                             ) {
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(t.label, fontWeight = FontWeight.SemiBold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(t.label, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                        Text(
+                                            when (t) {
+                                                ExecutionTarget.LOCAL_SANDBOX -> "Runs directly in phone workspace with instant tools & WebView"
+                                                ExecutionTarget.PROOT_CLI -> "Uses native Ubuntu PRoot /usr/local/bin/kobrix & ARM64 toolchains"
+                                                ExecutionTarget.REMOTE_SSH -> "Executes commands & edits on connected remote Linux/VPS"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            color = p.textMuted
+                                        )
+                                    }
                                     if (selected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.crimsonPrimary)
                                 }
                             }
                         }
                     }
                 }
-                OpenCodeRemoteCard(openCodeProfile, openCodeConnected, openCodeStatus, onConnectOpenCode, onDisconnectOpenCode)
+                toolchains.filter { it.id == "ubuntu-proot" }.forEach { tc ->
+                    ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                }
                 SshRemoteCard(sshProfile, sshConnected, sshStatus, onConnectSsh, onDisconnectSsh)
             }
 
@@ -658,17 +694,14 @@ private fun SettingsTopicSheetContent(
                         Text(activeWorkspacePath, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = p.textMuted)
                         HorizontalDivider(color = p.dividerHairline)
                         Text("Execution target: ${executionTarget.label}", fontSize = 13.sp, color = p.textSecondary)
-                        Text("OpenCode :4096: $openCodeStatus", fontSize = 12.sp, color = p.textMuted)
+                        Text("Kobrix CLI: Native Phone + PRoot Runtime", fontSize = 12.sp, color = p.textMuted)
                         Text("SSH Remote: $sshStatus", fontSize = 12.sp, color = p.textMuted)
-                        if (openCodeConnected || sshConnected) {
+                        if (sshConnected) {
                             OutlinedButton(
-                                onClick = {
-                                    if (openCodeConnected) onDisconnectOpenCode()
-                                    if (sshConnected) onDisconnectSsh()
-                                },
+                                onClick = { onDisconnectSsh() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Disconnect Remote Hosts", color = p.crimsonPrimary)
+                                Text("Disconnect SSH Host", color = p.crimsonPrimary)
                             }
                         }
                     }
@@ -699,6 +732,51 @@ private fun SettingsTopicSheetContent(
                 }) { Text("Save", color = p.crimsonPrimary) }
             },
             dismissButton = { TextButton(onClick = { showAddMcp = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showAddSkill) {
+        var name by remember { mutableStateOf("") }
+        var desc by remember { mutableStateOf("") }
+        var body by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddSkill = false },
+            containerColor = p.cardBg,
+            title = { Text("Create Workspace Skill", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Skill name (e.g. rust-audit)") }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Short description") }, singleLine = true)
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Instructions (Markdown)") }, minLines = 3, maxLines = 6)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank() && body.isNotBlank()) onSaveCustomSkill(name, desc, body)
+                    showAddSkill = false
+                }) { Text("Create", color = p.crimsonPrimary) }
+            },
+            dismissButton = { TextButton(onClick = { showAddSkill = false }) { Text("Cancel") } }
+        )
+    }
+
+    viewingSkill?.let { sk ->
+        AlertDialog(
+            onDismissRequest = { viewingSkill = null },
+            containerColor = p.cardBg,
+            title = { Text(sk.name, fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(modifier = Modifier.height(260.dp)) {
+                    item {
+                        Text(sk.sourcePath, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.crimsonPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(sk.content, fontSize = 12.5.sp, color = p.textPrimary)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewingSkill = null }) { Text("Close", color = p.crimsonPrimary) }
+            }
         )
     }
 }
@@ -735,38 +813,6 @@ private fun ToolchainSetupCard(tc: ToolchainItem, onInstall: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Text(tc.statusMessage, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
-        }
-    }
-}
-
-@Composable
-private fun OpenCodeRemoteCard(
-    profile: OpenCodeServerProfile,
-    connected: Boolean,
-    status: String,
-    onConnect: (OpenCodeServerProfile) -> Unit,
-    onDisconnect: () -> Unit
-) {
-    val p = LocalKobrixPalette.current
-    var url by remember(profile.serverUrl) { mutableStateOf(profile.serverUrl) }
-    var pw by remember(profile.password) { mutableStateOf(profile.password) }
-    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Optional OpenCode :4096 Server", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = pw, onValueChange = { pw = it }, label = { Text("Password (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text(status, fontSize = 11.5.sp, color = p.textMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (connected) {
-                    OutlinedButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text("Disconnect") }
-                } else {
-                    Button(
-                        onClick = { onConnect(profile.copy(serverUrl = url.trim(), password = pw)) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                    ) { Text("Connect :4096", color = Color.White) }
-                }
-            }
         }
     }
 }

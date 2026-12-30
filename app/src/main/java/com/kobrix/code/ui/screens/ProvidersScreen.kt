@@ -77,7 +77,7 @@ fun ProvidersScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingKeysFor by remember { mutableStateOf<ConfiguredProviderEntry?>(null) }
     var editingEndpointFor by remember { mutableStateOf<ConfiguredProviderEntry?>(null) }
-    var showCatalogBrowser by remember { mutableStateOf(false) }
+    var showCatalogBrowser by remember { mutableStateOf(true) }
     var catalogQuery by remember { mutableStateOf("") }
 
     KobrixAuraBackground {
@@ -278,7 +278,7 @@ fun ProvidersScreen(
                 }
             }
 
-            // Expandable 212+ Built-in Catalog Picker
+            // Add from Built-in 335+ Catalog (Nvidia, Gemini, Groq, etc.)
             item {
                 Surface(
                     modifier = Modifier
@@ -296,11 +296,11 @@ fun ProvidersScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Add from built-in catalog (${allCatalogProviders.size} providers)",
+                                "Built-in catalog (${allCatalogProviders.size} providers)",
                                 fontWeight = FontWeight.SemiBold,
                                 color = p.textPrimary
                             )
-                            Text("OpenRouter, Gemini, Groq, xAI, Ollama, Mistral, DeepSeek…", fontSize = 12.sp, color = p.textMuted)
+                            Text("Nvidia NIM, OpenRouter, Gemini, Groq, xAI, Ollama, DeepSeek…", fontSize = 12.sp, color = p.textMuted)
                         }
                     }
                 }
@@ -310,7 +310,7 @@ fun ProvidersScreen(
                         OutlinedTextField(
                             value = catalogQuery,
                             onValueChange = { catalogQuery = it },
-                            placeholder = { Text("Filter built-in providers…") },
+                            placeholder = { Text("Search ${allCatalogProviders.size} providers (e.g. Nvidia, OpenRouter)...") },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -318,13 +318,13 @@ fun ProvidersScreen(
                         val q = catalogQuery.trim().lowercase()
                         allCatalogProviders.filter {
                             q.isEmpty() || it.name.lowercase().contains(q) || it.id.lowercase().contains(q)
-                        }.take(24).forEach { spec ->
+                        }.take(40).forEach { spec ->
+                            val isAdded = configuredProviders.any { it.id == spec.id }
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
                                         onActivateFromCatalog(spec)
-                                        showCatalogBrowser = false
                                     },
                                 shape = RoundedCornerShape(16.dp),
                                 color = p.cardBg,
@@ -335,7 +335,7 @@ fun ProvidersScreen(
                                         Text(spec.name, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
                                         Text("${spec.models.size} models · ${spec.api}", fontSize = 11.5.sp, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Text("+ Enable", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.crimsonPrimary)
+                                    Text(if (isAdded) "Active ✓" else "+ Enable", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (isAdded) p.emeraldBadge else p.crimsonPrimary)
                                 }
                             }
                         }
