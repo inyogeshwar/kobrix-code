@@ -63,12 +63,13 @@ fun MarkdownText(
             when (block) {
                 is MdBlock.Heading -> {
                     val size = when (block.level) {
-                        1 -> 18.sp
-                        2 -> 16.sp
-                        else -> 15.sp
+                        1 -> 18.5.sp
+                        2 -> 16.5.sp
+                        else -> 15.5.sp
                     }
                     Text(
                         text = parseInlineMarkdown(block.text, palette),
+                        fontFamily = FontFamily.Serif,
                         fontSize = size,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
@@ -88,19 +89,22 @@ fun MarkdownText(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = parseInlineMarkdown(block.text, palette),
-                            fontSize = 14.sp,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 14.5.sp,
+                            lineHeight = 22.sp,
                             color = palette.textSecondary
                         )
                     }
                 }
                 is MdBlock.Bullet -> {
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("•", color = palette.crimsonPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("•", color = palette.crimsonPrimary, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = parseInlineMarkdown(block.text, palette),
-                            fontSize = 14.5.sp,
-                            lineHeight = 21.sp,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 15.sp,
+                            lineHeight = 22.5.sp,
                             color = palette.textPrimary
                         )
                     }
@@ -108,8 +112,9 @@ fun MarkdownText(
                 is MdBlock.Paragraph -> {
                     Text(
                         text = parseInlineMarkdown(block.text, palette),
-                        fontSize = 14.5.sp,
-                        lineHeight = 21.sp,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 15.sp,
+                        lineHeight = 22.5.sp,
                         color = palette.textPrimary
                     )
                 }

@@ -1,5 +1,6 @@
 package com.kobrix.code.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -7,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -207,10 +211,12 @@ private val KobrixTypography = Typography(
 @Composable
 fun KobrixTheme(
     darkTheme: Boolean = false,
+    dynamicColor: Boolean = false,
     accentPreset: AccentPreset = AccentPreset.CRIMSON_ROSE,
     content: @Composable () -> Unit
 ) {
-    val palette = when {
+    val context = LocalContext.current
+    val basePalette = when {
         darkTheme && accentPreset == AccentPreset.WARM_TERRACOTTA -> DarkEspressoPalette
         darkTheme && accentPreset == AccentPreset.OCEAN_INDIGO -> DarkIndigoPalette
         darkTheme -> DarkStudioPalette
@@ -219,7 +225,22 @@ fun KobrixTheme(
         else -> LightRosePalette
     }
 
-    val colorScheme = if (darkTheme) {
+    val dynamicScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else null
+
+    val palette = if (dynamicScheme != null) {
+        basePalette.copy(
+            crimsonPrimary = dynamicScheme.primary,
+            crimsonBright = dynamicScheme.secondary,
+            crimsonSoft = dynamicScheme.primaryContainer,
+            crimsonRail = dynamicScheme.primary,
+            auraTopStart = dynamicScheme.primary.copy(alpha = 0.72f),
+            auraTopMid = dynamicScheme.primaryContainer
+        )
+    } else basePalette
+
+    val colorScheme = dynamicScheme ?: if (darkTheme) {
         darkColorScheme(
             primary = palette.crimsonPrimary,
             onPrimary = Color.White,

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -17,9 +18,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val vm: KobrixViewModel = viewModel()
-            val darkTheme by vm.darkTheme.collectAsState()
+            val themeMode by vm.themeMode.collectAsState()
+            val dynamicColor by vm.dynamicColor.collectAsState()
             val accentPreset by vm.accentPreset.collectAsState()
-            KobrixTheme(darkTheme = darkTheme, accentPreset = accentPreset) {
+            val isDark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
+            KobrixTheme(darkTheme = isDark, dynamicColor = dynamicColor, accentPreset = accentPreset) {
                 KobrixMainScaffold(vm = vm)
             }
         }
