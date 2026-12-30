@@ -1,0 +1,786 @@
+package com.kobrix.code.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kobrix.code.core.model.AccentPreset
+import com.kobrix.code.core.model.McpServerConfig
+import com.kobrix.code.core.model.ToolchainItem
+import com.kobrix.code.engine.ExecutionTarget
+import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
+import com.kobrix.code.engine.opencode.OpenCodeServerProfile
+import com.kobrix.code.engine.ssh.SshProfile
+import com.kobrix.code.ui.theme.KobrixAuraBackground
+import com.kobrix.code.ui.theme.LocalKobrixPalette
+
+private enum class SettingsDetailTopic {
+    NONE, PERMISSIONS, SKILLS_MCP, CLI_AGENT, LINUX_TOOLS, APP_GAME_BUILD, REVERSE_ENGINEERING, APPEARANCE, ABOUT
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    activeWorkspace: String,
+    activeWorkspacePath: String,
+    executionTarget: ExecutionTarget,
+    darkTheme: Boolean,
+    accentPreset: AccentPreset,
+    showMascot: Boolean,
+    autoApproveSafe: Boolean,
+    toolchains: List<ToolchainItem>,
+    mcpServers: List<McpServerConfig>,
+    openCodeSummary: OpenCodeConfigSummary,
+    openCodeProfile: OpenCodeServerProfile,
+    openCodeConnected: Boolean,
+    openCodeStatus: String,
+    sshProfile: SshProfile,
+    sshConnected: Boolean,
+    sshStatus: String,
+    onBack: () -> Unit,
+    onOpenProviders: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onOpenShell: () -> Unit,
+    onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectAccentPreset: (AccentPreset) -> Unit,
+    onToggleShowMascot: (Boolean) -> Unit,
+    onToggleAutoApprove: (Boolean) -> Unit,
+    onSelectExecutionTarget: (ExecutionTarget) -> Unit,
+    onInstallToolchain: (String) -> Unit,
+    onRecheckToolchains: () -> Unit,
+    onCreateStarterSkills: () -> Unit,
+    onToggleMcp: (String) -> Unit,
+    onTestMcp: (String) -> Unit,
+    onAddMcp: (String, String, String) -> Unit,
+    onConnectOpenCode: (OpenCodeServerProfile) -> Unit,
+    onDisconnectOpenCode: () -> Unit,
+    onConnectSsh: (SshProfile) -> Unit,
+    onDisconnectSsh: () -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    var activeTopic by remember { mutableStateOf(SettingsDetailTopic.NONE) }
+
+    KobrixAuraBackground {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Top Bar matching Batch 1 Image 5
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = p.textPrimary)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Settings",
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = p.crimsonPrimary
+                    )
+                }
+            }
+
+            // Group 1 Card
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    color = p.cardBg,
+                    border = BorderStroke(1.dp, p.cardStroke)
+                ) {
+                    Column {
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Key,
+                            title = "AI models & providers",
+                            subtitle = "API keys, custom providers, fetch models...",
+                            onClick = onOpenProviders
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Shield,
+                            title = "Permissions & background",
+                            subtitle = "Auto-approve, theme appearance, background...",
+                            onClick = { activeTopic = SettingsDetailTopic.PERMISSIONS }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Extension,
+                            title = "Skills, commands & MCP",
+                            subtitle = "Reusable skills (${openCodeSummary.skills.size}), slash commands, MCP (${mcpServers.size})...",
+                            onClick = { activeTopic = SettingsDetailTopic.SKILLS_MCP }
+                        )
+                    }
+                }
+            }
+
+            // Group 2 Card
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    color = p.cardBg,
+                    border = BorderStroke(1.dp, p.cardStroke)
+                ) {
+                    Column {
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Bolt,
+                            title = "Kobrix CLI agent",
+                            subtitle = "Phone PRoot, OpenCode :4096, Remote SSH...",
+                            onClick = { activeTopic = SettingsDetailTopic.CLI_AGENT }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Terminal,
+                            title = "Linux terminal & tools",
+                            subtitle = "Ubuntu PRoot subsystem, interactive shell, packages...",
+                            onClick = { activeTopic = SettingsDetailTopic.LINUX_TOOLS }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Build,
+                            title = "App & game building",
+                            subtitle = "APK build tools, Godot 4 engine helpers...",
+                            onClick = { activeTopic = SettingsDetailTopic.APP_GAME_BUILD }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Search,
+                            title = "Reverse engineering",
+                            subtitle = "REA and Craft Anything: one-tap setup...",
+                            onClick = { activeTopic = SettingsDetailTopic.REVERSE_ENGINEERING }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Language,
+                            title = "Browser",
+                            subtitle = "Watch live WebView preview, console logs...",
+                            onClick = onOpenBrowser
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Palette,
+                            title = "Appearance",
+                            subtitle = "${accentPreset.label}, dynamic color, AI mascot...",
+                            onClick = { activeTopic = SettingsDetailTopic.APPEARANCE }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Info,
+                            title = "Connection & about",
+                            subtitle = "$activeWorkspace, storage, disconnect...",
+                            onClick = { activeTopic = SettingsDetailTopic.ABOUT }
+                        )
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+
+    if (activeTopic != SettingsDetailTopic.NONE) {
+        ModalBottomSheet(
+            onDismissRequest = { activeTopic = SettingsDetailTopic.NONE },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = p.bgCanvas,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            SettingsTopicSheetContent(
+                topic = activeTopic,
+                activeWorkspace = activeWorkspace,
+                activeWorkspacePath = activeWorkspacePath,
+                executionTarget = executionTarget,
+                darkTheme = darkTheme,
+                accentPreset = accentPreset,
+                showMascot = showMascot,
+                autoApproveSafe = autoApproveSafe,
+                toolchains = toolchains,
+                mcpServers = mcpServers,
+                openCodeSummary = openCodeSummary,
+                openCodeProfile = openCodeProfile,
+                openCodeConnected = openCodeConnected,
+                openCodeStatus = openCodeStatus,
+                sshProfile = sshProfile,
+                sshConnected = sshConnected,
+                sshStatus = sshStatus,
+                onToggleDarkTheme = onToggleDarkTheme,
+                onSelectAccentPreset = onSelectAccentPreset,
+                onToggleShowMascot = onToggleShowMascot,
+                onToggleAutoApprove = onToggleAutoApprove,
+                onSelectExecutionTarget = onSelectExecutionTarget,
+                onInstallToolchain = onInstallToolchain,
+                onRecheckToolchains = onRecheckToolchains,
+                onCreateStarterSkills = onCreateStarterSkills,
+                onOpenShell = {
+                    activeTopic = SettingsDetailTopic.NONE
+                    onOpenShell()
+                },
+                onToggleMcp = onToggleMcp,
+                onTestMcp = onTestMcp,
+                onAddMcp = onAddMcp,
+                onConnectOpenCode = onConnectOpenCode,
+                onDisconnectOpenCode = onDisconnectOpenCode,
+                onConnectSsh = onConnectSsh,
+                onDisconnectSsh = onDisconnectSsh
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsMenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(42.dp),
+            shape = CircleShape,
+            color = p.crimsonSoft
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.5.sp,
+                color = p.textPrimary
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                fontSize = 13.sp,
+                color = p.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SettingsTopicSheetContent(
+    topic: SettingsDetailTopic,
+    activeWorkspace: String,
+    activeWorkspacePath: String,
+    executionTarget: ExecutionTarget,
+    darkTheme: Boolean,
+    accentPreset: AccentPreset,
+    showMascot: Boolean,
+    autoApproveSafe: Boolean,
+    toolchains: List<ToolchainItem>,
+    mcpServers: List<McpServerConfig>,
+    openCodeSummary: OpenCodeConfigSummary,
+    openCodeProfile: OpenCodeServerProfile,
+    openCodeConnected: Boolean,
+    openCodeStatus: String,
+    sshProfile: SshProfile,
+    sshConnected: Boolean,
+    sshStatus: String,
+    onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectAccentPreset: (AccentPreset) -> Unit,
+    onToggleShowMascot: (Boolean) -> Unit,
+    onToggleAutoApprove: (Boolean) -> Unit,
+    onSelectExecutionTarget: (ExecutionTarget) -> Unit,
+    onInstallToolchain: (String) -> Unit,
+    onRecheckToolchains: () -> Unit,
+    onCreateStarterSkills: () -> Unit,
+    onOpenShell: () -> Unit,
+    onToggleMcp: (String) -> Unit,
+    onTestMcp: (String) -> Unit,
+    onAddMcp: (String, String, String) -> Unit,
+    onConnectOpenCode: (OpenCodeServerProfile) -> Unit,
+    onDisconnectOpenCode: () -> Unit,
+    onConnectSsh: (SshProfile) -> Unit,
+    onDisconnectSsh: () -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    var showAddMcp by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        when (topic) {
+            SettingsDetailTopic.PERMISSIONS -> {
+                Text("Permissions & background", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Dark Studio Theme", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Switch between signature Rose Light and Dark OLED", fontSize = 12.sp, color = p.textMuted)
+                            }
+                            Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto-approve safe reads", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Skip prompts for file listing & read_file calls", fontSize = 12.sp, color = p.textMuted)
+                            }
+                            Switch(checked = autoApproveSafe, onCheckedChange = onToggleAutoApprove)
+                        }
+                    }
+                }
+            }
+
+            SettingsDetailTopic.SKILLS_MCP -> {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Skills, commands & MCP", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showAddMcp = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
+                        Text("Add MCP", color = p.crimsonPrimary)
+                    }
+                }
+                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Starter .opencode Skills Pack", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                            Text("Loaded: ${openCodeSummary.skills.size} skills, ${openCodeSummary.commands.size} commands", fontSize = 12.sp, color = p.textMuted)
+                        }
+                        Button(
+                            onClick = onCreateStarterSkills,
+                            colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                        ) {
+                            Text("Install", color = Color.White)
+                        }
+                    }
+                }
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(mcpServers, key = { it.id }) { srv ->
+                        Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(srv.name, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                        Text(srv.url, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.crimsonPrimary)
+                                    }
+                                    Switch(checked = srv.enabled, onCheckedChange = { onToggleMcp(srv.id) })
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(srv.lastStatus, fontSize = 11.5.sp, color = p.textMuted, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { onTestMcp(srv.id) }) {
+                                        Text("Ping tools", color = p.crimsonPrimary, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsDetailTopic.CLI_AGENT -> {
+                Text("Kobrix CLI agent & Targets", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExecutionTarget.entries.forEach { t ->
+                            val selected = executionTarget == t
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable { onSelectExecutionTarget(t) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke)
+                            ) {
+                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(t.label, fontWeight = FontWeight.SemiBold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                                    if (selected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.crimsonPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+                OpenCodeRemoteCard(openCodeProfile, openCodeConnected, openCodeStatus, onConnectOpenCode, onDisconnectOpenCode)
+                SshRemoteCard(sshProfile, sshConnected, sshStatus, onConnectSsh, onDisconnectSsh)
+            }
+
+            SettingsDetailTopic.LINUX_TOOLS -> {
+                Text("Linux terminal & tools", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                toolchains.filter { it.id == "ubuntu-proot" }.forEach { tc ->
+                    ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                }
+                Button(
+                    onClick = onOpenShell,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.darkTerminalBg)
+                ) {
+                    Icon(Icons.Rounded.Terminal, contentDescription = null, tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open Interactive Phone Shell", color = Color.White)
+                }
+            }
+
+            SettingsDetailTopic.APP_GAME_BUILD -> {
+                Text("App & game building", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("On-Device APK & Godot 4 Support", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                        Text(
+                            "Install Ubuntu PRoot first, then ask Kobrix in Chat to inspect/patch APKs (apktool/apksigner) or scaffold Godot 4 3D games.",
+                            fontSize = 13.sp,
+                            color = p.textSecondary
+                        )
+                        Button(
+                            onClick = onCreateStarterSkills,
+                            colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                        ) {
+                            Text("Load Starter Dev & Mod Skills", color = Color.White)
+                        }
+                    }
+                }
+            }
+
+            SettingsDetailTopic.REVERSE_ENGINEERING -> {
+                Text("Reverse engineering", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                toolchains.filter { it.id != "ubuntu-proot" }.forEach { tc ->
+                    Surface(shape = RoundedCornerShape(22.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = tc.name.uppercase(),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    color = p.crimsonPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = tc.installed,
+                                    onCheckedChange = { if (!tc.installed && !tc.installing) onInstallToolchain(tc.id) }
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (tc.installed) p.emeraldSoft else p.crimsonSoft
+                            ) {
+                                Text(
+                                    text = if (tc.installed) "Ready" else if (tc.installing) "Installing…" else "Not installed",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (tc.installed) p.emeraldBadge else p.crimsonPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(tc.subtitle, fontSize = 12.5.sp, color = p.textSecondary)
+                            Text(tc.statusMessage, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
+                            if (tc.installing && tc.totalSteps > 0) {
+                                LinearProgressIndicator(
+                                    progress = { (tc.currentStep.toFloat() / tc.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = p.crimsonPrimary
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { onInstallToolchain(tc.id) },
+                                    enabled = !tc.installing,
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                                ) {
+                                    Text(if (tc.installed) "Update" else "Install", color = Color.White, fontSize = 12.5.sp)
+                                }
+                                OutlinedButton(onClick = onRecheckToolchains) {
+                                    Text("Re-check", color = p.crimsonPrimary, fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsDetailTopic.APPEARANCE -> {
+                Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Theme Color Preset", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AccentPreset.entries.forEach { preset ->
+                                val selected = preset == accentPreset
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) p.crimsonSoft else p.cardElevated,
+                                    border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectAccentPreset(preset) }
+                                ) {
+                                    Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = preset.label.substringBefore(' '),
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) p.crimsonPrimary else p.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Dark Studio Mode", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Switch between light blush and dark charcoal", fontSize = 12.sp, color = p.textMuted)
+                            }
+                            Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("AI Mascot Companion", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Show animated chibi coder above message bar", fontSize = 12.sp, color = p.textMuted)
+                            }
+                            Switch(checked = showMascot, onCheckedChange = onToggleShowMascot)
+                        }
+                    }
+                }
+            }
+
+            SettingsDetailTopic.ABOUT -> {
+                Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Kobrix Code · Phone-First AI Agent", fontWeight = FontWeight.Bold, color = p.textPrimary)
+                        Text("Workspace: $activeWorkspace", fontSize = 13.sp, color = p.textSecondary)
+                        Text(activeWorkspacePath, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = p.textMuted)
+                        HorizontalDivider(color = p.dividerHairline)
+                        Text("Execution target: ${executionTarget.label}", fontSize = 13.sp, color = p.textSecondary)
+                        Text("OpenCode :4096: $openCodeStatus", fontSize = 12.sp, color = p.textMuted)
+                        Text("SSH Remote: $sshStatus", fontSize = 12.sp, color = p.textMuted)
+                        if (openCodeConnected || sshConnected) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (openCodeConnected) onDisconnectOpenCode()
+                                    if (sshConnected) onDisconnectSsh()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Disconnect Remote Hosts", color = p.crimsonPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsDetailTopic.NONE -> Unit
+        }
+    }
+
+    if (showAddMcp) {
+        var name by remember { mutableStateOf("") }
+        var url by remember { mutableStateOf("http://127.0.0.1:4096/mcp") }
+        AlertDialog(
+            onDismissRequest = { showAddMcp = false },
+            containerColor = p.cardBg,
+            title = { Text("Add MCP Server", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("HTTP Endpoint URL") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank() && url.isNotBlank()) onAddMcp(name, url, "Custom HTTP MCP")
+                    showAddMcp = false
+                }) { Text("Save", color = p.crimsonPrimary) }
+            },
+            dismissButton = { TextButton(onClick = { showAddMcp = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun ToolchainSetupCard(tc: ToolchainItem, onInstall: () -> Unit) {
+    val p = LocalKobrixPalette.current
+    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(tc.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = p.textPrimary)
+                    Text(tc.subtitle, fontSize = 12.sp, color = p.textSecondary)
+                }
+                if (tc.installed) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.emeraldBadge)
+                } else {
+                    Button(
+                        onClick = onInstall,
+                        enabled = !tc.installing,
+                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                    ) {
+                        Text(if (tc.installing) "Installing…" else "Install", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (tc.installing && tc.totalSteps > 0) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { (tc.currentStep.toFloat() / tc.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = p.crimsonPrimary
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(tc.statusMessage, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
+        }
+    }
+}
+
+@Composable
+private fun OpenCodeRemoteCard(
+    profile: OpenCodeServerProfile,
+    connected: Boolean,
+    status: String,
+    onConnect: (OpenCodeServerProfile) -> Unit,
+    onDisconnect: () -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    var url by remember(profile.serverUrl) { mutableStateOf(profile.serverUrl) }
+    var pw by remember(profile.password) { mutableStateOf(profile.password) }
+    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Optional OpenCode :4096 Server", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = pw, onValueChange = { pw = it }, label = { Text("Password (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text(status, fontSize = 11.5.sp, color = p.textMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (connected) {
+                    OutlinedButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) { Text("Disconnect") }
+                } else {
+                    Button(
+                        onClick = { onConnect(profile.copy(serverUrl = url.trim(), password = pw)) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                    ) { Text("Connect :4096", color = Color.White) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SshRemoteCard(
+    profile: SshProfile,
+    connected: Boolean,
+    status: String,
+    onConnect: (SshProfile) -> Unit,
+    onDisconnect: () -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    var host by remember(profile.host) { mutableStateOf(profile.host) }
+    var user by remember(profile.username) { mutableStateOf(profile.username) }
+    var pw by remember(profile.password) { mutableStateOf(profile.password) }
+    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Optional SSH VPS / PC", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = host, onValueChange = { host = it }, label = { Text("Host / IP") }, singleLine = true, modifier = Modifier.weight(1.4f))
+                OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("User") }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = pw, onValueChange = { pw = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text(status, fontSize = 11.5.sp, color = p.textMuted)
+            if (connected) {
+                OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Disconnect SSH") }
+            } else {
+                Button(
+                    onClick = { onConnect(profile.copy(host = host.trim(), username = user.trim(), password = pw)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                ) { Text("Connect SSH", color = Color.White) }
+            }
+        }
+    }
+}

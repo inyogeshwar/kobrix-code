@@ -1,0 +1,865 @@
+package com.kobrix.code.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.kobrix.code.KobrixApp
+import com.kobrix.code.core.model.AccentPreset
+import com.kobrix.code.core.model.AgentMode
+import com.kobrix.code.core.model.AiModelSpec
+import com.kobrix.code.core.model.AiProviderSpec
+import com.kobrix.code.core.model.BrowserLoginCredential
+import com.kobrix.code.core.model.ChatSessionSummary
+import com.kobrix.code.core.model.ConfiguredProviderEntry
+import com.kobrix.code.core.model.McpServerConfig
+import com.kobrix.code.core.model.MessageRole
+import com.kobrix.code.core.model.ReasoningEffort
+import com.kobrix.code.core.model.TerminalLine
+import com.kobrix.code.core.model.ToolchainItem
+import com.kobrix.code.core.model.WorkspaceFileNode
+import com.kobrix.code.engine.ExecutionTarget
+import com.kobrix.code.engine.backup.BackupArchiveInfo
+import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
+import com.kobrix.code.engine.opencode.OpenCodeServerProfile
+import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
+import com.kobrix.code.engine.service.ToolchainEvent
+import com.kobrix.code.engine.service.ToolchainService
+import com.kobrix.code.engine.ssh.SshProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+enum class KobrixDestination {
+    CHATS,
+    CHAT,
+    SETTINGS,
+    PROVIDERS,
+    FILES,
+    SHELL
+}
+
+class KobrixViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as KobrixApp
+    private val repo = app.catalogRepo
+    private val workspace = app.workspaceManager
+    private val sandbox = app.sandboxManager
+    private val ssh = app.sshManager
+    private val openCodeClient = app.openCodeClient
+    private val mcpClient = app.mcpClient
+    val browserController = app.browserController
+    private val backupManager = app.backupManager
+    private val harness = app.agentHarness
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    val messages = harness.messages
+    val isBusy = harness.isBusy
+    val pendingApproval = harness.pendingApproval
+
+    private val _navStack = MutableStateFlow(listOf(KobrixDestination.CHATS))
+    val currentDestination: StateFlow<KobrixDestination> = MutableStateFlow(KobrixDestination.CHATS).also { destFlow ->
+        viewModelScope.launch {
+            _navStack.collect { stack -> destFlow.value = stack.lastOrNull() ?: KobrixDestination.CHATS }
+        }
+    }
+
+    private val _showSplash = MutableStateFlow(true)
+    val showSplash: StateFlow<Boolean> = _showSplash.asStateFlow()
+
+    private val _darkTheme = MutableStateFlow(repo.isDarkTheme())
+    val darkTheme: StateFlow<Boolean> = _darkTheme.asStateFlow()
+
+    private val _accentPreset = MutableStateFlow(repo.getAccentPreset())
+    val accentPreset: StateFlow<AccentPreset> = _accentPreset.asStateFlow()
+
+    private val _showMascot = MutableStateFlow(repo.isShowMascot())
+    val showMascot: StateFlow<Boolean> = _showMascot.asStateFlow()
+
+    private val _autoApproveSafe = MutableStateFlow(repo.isAutoApproveReadsAndSafe())
+    val autoApproveSafe: StateFlow<Boolean> = _autoApproveSafe.asStateFlow()
+
+    private val _agentMode = MutableStateFlow(AgentMode.AGENT)
+    val agentMode: StateFlow<AgentMode> = _agentMode.asStateFlow()
+
+    private val _reasoningEffort = MutableStateFlow(repo.getReasoningEffort())
+    val reasoningEffort: StateFlow<ReasoningEffort> = _reasoningEffort.asStateFlow()
+
+    private val _executionTarget = MutableStateFlow(ExecutionTarget.LOCAL_SANDBOX)
+    val executionTarget: StateFlow<ExecutionTarget> = _executionTarget.asStateFlow()
+
+    private val _sshProfile = MutableStateFlow(repo.loadSshProfile())
+    val sshProfile: StateFlow<SshProfile> = _sshProfile.asStateFlow()
+
+    private val _sshConnected = MutableStateFlow(false)
+    val sshConnected: StateFlow<Boolean> = _sshConnected.asStateFlow()
+
+    private val _sshStatus = MutableStateFlow("Optional — configure for VPS/PC control")
+    val sshStatus: StateFlow<String> = _sshStatus.asStateFlow()
+
+    private val _openCodeProfile = MutableStateFlow(repo.loadOpenCodeProfile())
+    val openCodeProfile: StateFlow<OpenCodeServerProfile> = _openCodeProfile.asStateFlow()
+
+    private val _openCodeConnected = MutableStateFlow(false)
+    val openCodeConnected: StateFlow<Boolean> = _openCodeConnected.asStateFlow()
+
+    private val _openCodeStatus = MutableStateFlow("Optional — connect to `opencode serve --port 4096`")
+    val openCodeStatus: StateFlow<String> = _openCodeStatus.asStateFlow()
+
+    private val _openCodeSummary = MutableStateFlow(OpenCodeWorkspaceLoader.load(workspace.activeDir(), app))
+    val openCodeSummary: StateFlow<OpenCodeConfigSummary> = _openCodeSummary.asStateFlow()
+
+    private val _backups = MutableStateFlow(backupManager.listBackups())
+    val backups: StateFlow<List<BackupArchiveInfo>> = _backups.asStateFlow()
+
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
+
+    private val _providers = MutableStateFlow<List<AiProviderSpec>>(emptyList())
+    val providers: StateFlow<List<AiProviderSpec>> = _providers.asStateFlow()
+
+    private val _configuredProviders = MutableStateFlow(repo.loadConfiguredProviders())
+    val configuredProviders: StateFlow<List<ConfiguredProviderEntry>> = _configuredProviders.asStateFlow()
+
+    private val _fetchStatusByProvider = MutableStateFlow<Map<String, String>>(emptyMap())
+    val fetchStatusByProvider: StateFlow<Map<String, String>> = _fetchStatusByProvider.asStateFlow()
+
+    private val _selectedProviderId = MutableStateFlow(repo.getSelectedProviderId())
+    val selectedProviderId: StateFlow<String> = _selectedProviderId.asStateFlow()
+
+    private val _selectedModelId = MutableStateFlow(repo.getSelectedModelId())
+    val selectedModelId: StateFlow<String> = _selectedModelId.asStateFlow()
+
+    private val _sessions = MutableStateFlow<List<ChatSessionSummary>>(emptyList())
+    val sessions: StateFlow<List<ChatSessionSummary>> = _sessions.asStateFlow()
+
+    private val _activeSession = MutableStateFlow(
+        ChatSessionSummary(
+            id = "default-session",
+            title = "Untitled session",
+            workspaceName = workspace.activeWorkspaceName,
+            folderPath = workspace.activeDir().absolutePath,
+            engineLabel = "kobrix",
+            modelId = repo.getSelectedModelId(),
+            isLiveCli = true
+        )
+    )
+    val activeSession: StateFlow<ChatSessionSummary> = _activeSession.asStateFlow()
+
+    private val _activeWorkspace = MutableStateFlow(workspace.activeWorkspaceName)
+    val activeWorkspace: StateFlow<String> = _activeWorkspace.asStateFlow()
+
+    private val _workspaces = MutableStateFlow(workspace.listWorkspaces())
+    val workspaces: StateFlow<List<String>> = _workspaces.asStateFlow()
+
+    private val _currentFolder = MutableStateFlow("")
+    val currentFolder: StateFlow<String> = _currentFolder.asStateFlow()
+
+    private val _files = MutableStateFlow<List<WorkspaceFileNode>>(emptyList())
+    val files: StateFlow<List<WorkspaceFileNode>> = _files.asStateFlow()
+
+    private val _openedFilePath = MutableStateFlow<String?>(null)
+    val openedFilePath: StateFlow<String?> = _openedFilePath.asStateFlow()
+
+    private val _openedFileContent = MutableStateFlow("")
+    val openedFileContent: StateFlow<String> = _openedFileContent.asStateFlow()
+
+    private val _previewPath = MutableStateFlow<String?>(null)
+    val previewPath: StateFlow<String?> = _previewPath.asStateFlow()
+
+    private val _savedBrowserLogins = MutableStateFlow(repo.loadBrowserLogins())
+    val savedBrowserLogins: StateFlow<List<BrowserLoginCredential>> = _savedBrowserLogins.asStateFlow()
+
+    private val _terminalLines = MutableStateFlow(
+        listOf(
+            TerminalLine("boot1", "Kobrix Phone Shell · ${sandbox.statusSummary()}"),
+            TerminalLine("boot2", "Running natively on phone. Install Ubuntu PRoot in Settings.")
+        )
+    )
+    val terminalLines: StateFlow<List<TerminalLine>> = _terminalLines.asStateFlow()
+
+    private val _mcpServers = MutableStateFlow<List<McpServerConfig>>(emptyList())
+    val mcpServers: StateFlow<List<McpServerConfig>> = _mcpServers.asStateFlow()
+
+    private val _toolchains = MutableStateFlow(buildInitialToolchains())
+    val toolchains: StateFlow<List<ToolchainItem>> = _toolchains.asStateFlow()
+
+    init {
+        _providers.value = repo.loadProviders()
+        _mcpServers.value = repo.loadMcpServers()
+        val loadedSessions = repo.loadSessions()
+        if (loadedSessions.isEmpty()) {
+            val starter = ChatSessionSummary(
+                id = UUID.randomUUID().toString(),
+                title = "Greeting",
+                workspaceName = workspace.activeWorkspaceName,
+                folderPath = workspace.activeDir().absolutePath,
+                engineLabel = _selectedProviderId.value,
+                modelId = _selectedModelId.value,
+                isLiveCli = true
+            )
+            _sessions.value = listOf(starter)
+            _activeSession.value = starter
+            repo.saveSessions(_sessions.value)
+        } else {
+            _sessions.value = loadedSessions
+            _activeSession.value = loadedSessions.first()
+        }
+        refreshFiles()
+
+        // Automatically persist live chat messages for active session
+        viewModelScope.launch {
+            messages.collect { list ->
+                val cur = _activeSession.value
+                if (list.isNotEmpty()) {
+                    repo.saveSessionMessages(cur.id, list)
+                    val firstUserPrompt = list.firstOrNull { it.role == MessageRole.USER }?.text?.trim().orEmpty()
+                    val resolvedTitle = if (cur.title == "Untitled session" || cur.title == "Greeting") {
+                        firstUserPrompt.take(36).ifBlank { cur.title }
+                    } else cur.title
+                    val updated = cur.copy(
+                        title = resolvedTitle,
+                        updatedAtMs = System.currentTimeMillis(),
+                        engineLabel = _selectedProviderId.value,
+                        modelId = _selectedModelId.value
+                    )
+                    _activeSession.value = updated
+                    upsertSessionMetadata(updated)
+                }
+            }
+        }
+    }
+
+    private fun buildInitialToolchains(): List<ToolchainItem> = listOf(
+        ToolchainItem(
+            id = "ubuntu-proot",
+            name = "Ubuntu PRoot Sandbox (On-Device)",
+            subtitle = "Runs python3, node, git & apt directly on your phone with /proc shims",
+            category = "Phone Runtime",
+            installed = sandbox.isUbuntuReady(),
+            statusMessage = sandbox.statusSummary()
+        ),
+        ToolchainItem(
+            id = "craft-anything",
+            name = "Craft Anything CLI (On-Device)",
+            subtitle = "334 study & rebuild-check tools inside Ubuntu PRoot",
+            category = "Reversing",
+            installed = sandbox.isCraftReady(),
+            statusMessage = if (sandbox.isCraftReady()) "Installed in /opt/craft-anything" else "Install Ubuntu PRoot first"
+        ),
+        ToolchainItem(
+            id = "rea-agents",
+            name = "REA (Reverse Engineer Anything)",
+            subtitle = "288 MCP tools + Node.js 24 inside Ubuntu PRoot",
+            category = "Reversing",
+            installed = sandbox.isReaReady(),
+            statusMessage = if (sandbox.isReaReady()) "Installed in /opt/rea-npm" else "Install Ubuntu PRoot first"
+        )
+    )
+
+    fun dismissSplash() {
+        _showSplash.value = false
+    }
+
+    fun navigateTo(dest: KobrixDestination) {
+        _navStack.update { stack ->
+            if (stack.lastOrNull() == dest) stack else stack + dest
+        }
+        if (dest == KobrixDestination.FILES || dest == KobrixDestination.CHAT) {
+            refreshOpenCodeConfig()
+            refreshFiles()
+        }
+    }
+
+    fun navigateBack(): Boolean {
+        if (_previewPath.value != null || browserController.watchLiveOpen.value) {
+            closePreview()
+            return true
+        }
+        val stack = _navStack.value
+        if (stack.size <= 1) return false
+        _navStack.value = stack.dropLast(1)
+        return true
+    }
+
+    fun setDarkTheme(dark: Boolean) {
+        _darkTheme.value = dark
+        repo.setDarkTheme(dark)
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        _accentPreset.value = preset
+        repo.setAccentPreset(preset)
+    }
+
+    fun setShowMascot(show: Boolean) {
+        _showMascot.value = show
+        repo.setShowMascot(show)
+    }
+
+    fun recheckToolchains() {
+        _toolchains.value = buildInitialToolchains()
+    }
+
+    fun setAutoApproveSafe(value: Boolean) {
+        _autoApproveSafe.value = value
+        repo.setAutoApproveReadsAndSafe(value)
+    }
+
+    fun setReasoningEffort(effort: ReasoningEffort) {
+        _reasoningEffort.value = effort
+        repo.setReasoningEffort(effort)
+    }
+
+    fun setAgentMode(mode: AgentMode) {
+        _agentMode.value = mode
+    }
+
+    fun cycleAgentMode() {
+        val entries = AgentMode.entries
+        val next = entries[(entries.indexOf(_agentMode.value) + 1) % entries.size]
+        _agentMode.value = next
+    }
+
+    fun openPreview(relativePath: String = "index.html") {
+        browserController.setWatchLiveOpen(true)
+        _previewPath.value = relativePath.trimStart('/')
+    }
+
+    fun closePreview() {
+        browserController.setWatchLiveOpen(false)
+        _previewPath.value = null
+    }
+
+    fun saveBrowserLogin(domain: String, username: String, password: String) {
+        val entry = BrowserLoginCredential(
+            id = UUID.randomUUID().toString(),
+            domain = domain,
+            username = username,
+            password = password
+        )
+        val updated = listOf(entry) + _savedBrowserLogins.value.filterNot { it.domain.equals(domain, true) && it.username == username }
+        _savedBrowserLogins.value = updated
+        repo.saveBrowserLogins(updated)
+    }
+
+    fun deleteBrowserLogin(id: String) {
+        val updated = _savedBrowserLogins.value.filterNot { it.id == id }
+        _savedBrowserLogins.value = updated
+        repo.saveBrowserLogins(updated)
+    }
+
+    fun activeWorkspaceDir() = workspace.activeDir()
+
+    // ─── Sessions ────────────────────────────────────────────────────
+
+    fun openSession(session: ChatSessionSummary) {
+        switchWorkspace(session.workspaceName)
+        _activeSession.value = session
+        harness.restoreSessionMessages(repo.loadSessionMessages(session.id))
+        navigateTo(KobrixDestination.CHAT)
+    }
+
+    fun createNewSession(folderName: String, projectName: String, copyFromWorkspace: String?) {
+        val targetWorkspace = (projectName.ifBlank { folderName.substringAfterLast('/') })
+            .replace(Regex("[^a-zA-Z0-9._-]"), "-")
+            .ifBlank { "session-${System.currentTimeMillis() % 10000}" }
+
+        if (!copyFromWorkspace.isNullOrBlank()) {
+            workspace.copyWorkspace(copyFromWorkspace, targetWorkspace)
+        }
+        switchWorkspace(targetWorkspace)
+
+        val newSession = ChatSessionSummary(
+            id = UUID.randomUUID().toString(),
+            title = projectName.ifBlank { "Untitled session" },
+            workspaceName = targetWorkspace,
+            folderPath = folderName.ifBlank { workspace.activeDir().absolutePath },
+            engineLabel = _selectedProviderId.value,
+            modelId = _selectedModelId.value,
+            updatedAtMs = System.currentTimeMillis(),
+            isLiveCli = true
+        )
+        _activeSession.value = newSession
+        upsertSessionMetadata(newSession)
+        harness.clearChat()
+        navigateTo(KobrixDestination.CHAT)
+    }
+
+    fun renameSession(sessionId: String, newTitle: String) {
+        _sessions.update { list ->
+            list.map { if (it.id == sessionId) it.copy(title = newTitle) else it }
+        }
+        if (_activeSession.value.id == sessionId) {
+            _activeSession.update { it.copy(title = newTitle) }
+        }
+        repo.saveSessions(_sessions.value)
+    }
+
+    fun deleteSession(sessionId: String) {
+        repo.deleteSessionMessages(sessionId)
+        _sessions.update { list -> list.filterNot { it.id == sessionId } }
+        repo.saveSessions(_sessions.value)
+    }
+
+    fun refreshSessionsAndFiles() {
+        _sessions.value = repo.loadSessions()
+        _workspaces.value = workspace.listWorkspaces()
+        refreshFiles()
+    }
+
+    private fun upsertSessionMetadata(entry: ChatSessionSummary) {
+        _sessions.update { list ->
+            (listOf(entry) + list.filterNot { it.id == entry.id })
+                .sortedByDescending { it.updatedAtMs }
+        }
+        repo.saveSessions(_sessions.value)
+    }
+
+    // ─── Multi-Provider & Model Fetching ─────────────────────────────
+
+    fun toggleConfiguredProvider(providerId: String, enabled: Boolean) {
+        _configuredProviders.update { list ->
+            list.map { if (it.id == providerId) it.copy(enabled = enabled) else it }
+        }
+        repo.saveConfiguredProviders(_configuredProviders.value)
+
+        if (enabled) {
+            val prov = _providers.value.firstOrNull { it.id == providerId }
+            val firstModel = prov?.models?.firstOrNull()?.id ?: _selectedModelId.value
+            selectProviderAndModel(providerId, firstModel)
+        }
+    }
+
+    fun saveProviderCredentials(id: String, name: String, baseUrl: String, kind: String, apiKey: String) {
+        repo.setApiKey(id, apiKey)
+        repo.setCustomBaseUrl(id, baseUrl)
+        _configuredProviders.update { list ->
+            list.map {
+                if (it.id == id) it.copy(name = name, baseUrl = baseUrl, kind = kind) else it
+            }
+        }
+        repo.saveConfiguredProviders(_configuredProviders.value)
+        _providers.value = repo.loadProviders()
+    }
+
+    fun addCustomProvider(name: String, baseUrl: String, kind: String, apiKey: String) {
+        val id = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "custom-${System.currentTimeMillis()}" }
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        val entry = ConfiguredProviderEntry(
+            id = id,
+            name = name.trim(),
+            baseUrl = cleanUrl,
+            kind = kind,
+            isCustom = true,
+            enabled = true
+        )
+        repo.setApiKey(id, apiKey)
+        repo.setCustomBaseUrl(id, cleanUrl)
+        _configuredProviders.update { list -> listOf(entry) + list.filterNot { it.id == id } }
+        repo.saveConfiguredProviders(_configuredProviders.value)
+        _providers.value = repo.loadProviders()
+        selectProviderAndModel(id, "default-model")
+    }
+
+    fun deleteConfiguredProvider(id: String) {
+        _configuredProviders.update { list -> list.filterNot { it.id == id } }
+        repo.saveConfiguredProviders(_configuredProviders.value)
+        _providers.value = repo.loadProviders()
+    }
+
+    fun activateCatalogProvider(spec: AiProviderSpec) {
+        val existing = _configuredProviders.value.any { it.id == spec.id }
+        if (!existing) {
+            val entry = ConfiguredProviderEntry(
+                id = spec.id,
+                name = spec.name,
+                baseUrl = spec.api,
+                kind = spec.kind,
+                isCustom = false,
+                enabled = true
+            )
+            _configuredProviders.update { it + entry }
+            repo.saveConfiguredProviders(_configuredProviders.value)
+        } else {
+            toggleConfiguredProvider(spec.id, true)
+        }
+        spec.models.firstOrNull()?.let { selectProviderAndModel(spec.id, it.id) }
+    }
+
+    fun fetchModelsForProvider(providerId: String) {
+        val entry = _configuredProviders.value.firstOrNull { it.id == providerId }
+        val baseUrl = getBaseUrl(providerId).ifBlank { entry?.baseUrl ?: "" }.trimEnd('/')
+        val apiKey = getApiKey(providerId)
+        if (baseUrl.isBlank()) {
+            _fetchStatusByProvider.update { it + (providerId to "Missing base URL") }
+            return
+        }
+
+        _fetchStatusByProvider.update { it + (providerId to "Fetching models…") }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val modelsUrl = if (baseUrl.endsWith("/models")) baseUrl else "$baseUrl/models"
+                    val reqBuilder = Request.Builder().url(modelsUrl).get()
+                    if (apiKey.isNotBlank()) {
+                        reqBuilder.header("Authorization", "Bearer $apiKey")
+                    }
+                    httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        val body = resp.body?.string().orEmpty()
+                        val root = json.parseToJsonElement(body).jsonObject
+                        val data = root["data"]?.jsonArray ?: error("No data array")
+                        data.mapNotNull { el ->
+                            val obj = el.jsonObject
+                            val id = obj["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                            val label = obj["name"]?.jsonPrimitive?.content ?: id
+                            AiModelSpec(
+                                id = id,
+                                displayName = label,
+                                contextWindow = 128000,
+                                supportsReasoning = id.contains("reason", true) || id.contains("r1", true) || id.contains("thinking", true),
+                                inputPricePer1M = 0.0,
+                                outputPricePer1M = 0.0,
+                                cacheReadPricePer1M = 0.0,
+                                cacheWritePricePer1M = 0.0,
+                                maxOutputTokens = 8192
+                            )
+                        }
+                    }
+                }
+            }
+
+            result.onSuccess { fetched ->
+                if (fetched.isEmpty()) {
+                    _fetchStatusByProvider.update { it + (providerId to "0 models returned") }
+                } else {
+                    _configuredProviders.update { list ->
+                        list.map { if (it.id == providerId) it.copy(fetchedModels = fetched, enabled = true) else it }
+                    }
+                    repo.saveConfiguredProviders(_configuredProviders.value)
+                    _providers.value = repo.loadProviders()
+                    _fetchStatusByProvider.update { it + (providerId to "Loaded ${fetched.size} models") }
+                }
+            }.onFailure { err ->
+                _fetchStatusByProvider.update { it + (providerId to "Fetch error: ${err.message}") }
+            }
+        }
+    }
+
+    fun selectProviderAndModel(providerId: String, modelId: String) {
+        _selectedProviderId.value = providerId
+        _selectedModelId.value = modelId
+        repo.setSelectedProviderId(providerId)
+        repo.setSelectedModelId(modelId)
+    }
+
+    fun getApiKey(providerId: String): String = repo.getApiKey(providerId)
+    fun getBaseUrl(providerId: String): String = repo.getCustomBaseUrl(providerId)
+
+    // ─── Execution Target, OpenCode & SSH ────────────────────────────
+
+    fun setExecutionTarget(target: ExecutionTarget) {
+        when (target) {
+            ExecutionTarget.LOCAL_SANDBOX -> _executionTarget.value = target
+            ExecutionTarget.OPENCODE_REMOTE -> if (_openCodeConnected.value) _executionTarget.value = target else navigateTo(KobrixDestination.SETTINGS)
+            ExecutionTarget.REMOTE_SSH -> if (_sshConnected.value) _executionTarget.value = target else navigateTo(KobrixDestination.SETTINGS)
+        }
+        _currentFolder.value = ""
+        _openedFilePath.value = null
+        refreshFiles()
+    }
+
+    fun connectOpenCodeServer(profile: OpenCodeServerProfile) {
+        repo.saveOpenCodeProfile(profile)
+        _openCodeProfile.value = profile
+        _openCodeStatus.value = "Connecting to ${profile.serverUrl}…"
+        viewModelScope.launch {
+            openCodeClient.ping(profile).onSuccess { ver ->
+                _openCodeConnected.value = true
+                _openCodeStatus.value = "Connected ($ver)"
+                _executionTarget.value = ExecutionTarget.OPENCODE_REMOTE
+            }.onFailure { err ->
+                _openCodeConnected.value = false
+                _openCodeStatus.value = "Failed: ${err.message}"
+            }
+        }
+    }
+
+    fun disconnectOpenCodeServer() {
+        _openCodeConnected.value = false
+        _openCodeStatus.value = "Disconnected"
+        if (_executionTarget.value == ExecutionTarget.OPENCODE_REMOTE) {
+            _executionTarget.value = ExecutionTarget.LOCAL_SANDBOX
+        }
+    }
+
+    fun connectSsh(profile: SshProfile) {
+        repo.saveSshProfile(profile)
+        _sshProfile.value = profile
+        _sshStatus.value = "Connecting to ${profile.host}…"
+        viewModelScope.launch {
+            ssh.connect(profile).onSuccess { banner ->
+                _sshConnected.value = true
+                _sshStatus.value = "Connected: ${banner.lines().firstOrNull() ?: profile.host}"
+                _executionTarget.value = ExecutionTarget.REMOTE_SSH
+                _currentFolder.value = ""
+                refreshFiles()
+            }.onFailure { err ->
+                _sshConnected.value = false
+                _sshStatus.value = "Failed: ${err.message}"
+            }
+        }
+    }
+
+    fun disconnectSsh() {
+        ssh.disconnect()
+        _sshConnected.value = false
+        _sshStatus.value = "Disconnected"
+        if (_executionTarget.value == ExecutionTarget.REMOTE_SSH) {
+            _executionTarget.value = ExecutionTarget.LOCAL_SANDBOX
+        }
+        _currentFolder.value = ""
+        refreshFiles()
+    }
+
+    fun refreshOpenCodeConfig() {
+        _openCodeSummary.value = OpenCodeWorkspaceLoader.load(workspace.activeDir(), app)
+    }
+
+    fun refreshBackups() {
+        _backups.value = backupManager.listBackups()
+    }
+
+    fun createBackupNow() {
+        _backupStatus.value = "Creating backup ZIP…"
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { backupManager.createFullBackup() }
+            res.onSuccess { info ->
+                _backups.value = backupManager.listBackups()
+                _backupStatus.value = "Saved ${info.fileName} (${info.sizeBytes / 1024} KB)"
+            }.onFailure { err ->
+                _backupStatus.value = "Backup failed: ${err.message}"
+            }
+        }
+    }
+
+    fun restoreBackup(archivePath: String) {
+        _backupStatus.value = "Restoring archive…"
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { backupManager.restoreBackup(archivePath) }
+            res.onSuccess { sum ->
+                refreshSessionsAndFiles()
+                refreshOpenCodeConfig()
+                _backupStatus.value = "Restored ${sum.restoredSessions} sessions & ${sum.restoredFiles} files"
+            }.onFailure { err ->
+                _backupStatus.value = "Restore failed: ${err.message}"
+            }
+        }
+    }
+
+    fun createStarterSkillsAndCommands() {
+        OpenCodeWorkspaceLoader.createStarterBundle(workspace.activeDir())
+        refreshOpenCodeConfig()
+        refreshFiles()
+    }
+
+    // ─── Chat Harness, Files & Terminal ──────────────────────────────
+
+    fun sendPrompt(prompt: String) {
+        harness.sendUserPrompt(prompt, _agentMode.value, _executionTarget.value)
+    }
+
+    fun stopAgent() = harness.stopActiveRun()
+    fun resolveApproval(approved: Boolean) = harness.resolveApproval(approved)
+    fun revertDiff(execId: String, path: String) {
+        harness.revertDiff(execId, path)
+        refreshFiles()
+    }
+
+    fun switchWorkspace(name: String) {
+        workspace.switchWorkspace(name)
+        _activeWorkspace.value = workspace.activeWorkspaceName
+        _workspaces.value = workspace.listWorkspaces()
+        _currentFolder.value = ""
+        _openedFilePath.value = null
+        refreshOpenCodeConfig()
+        refreshFiles()
+    }
+
+    fun refreshFiles() {
+        val target = _executionTarget.value
+        if (target == ExecutionTarget.REMOTE_SSH && ssh.isConnected()) {
+            viewModelScope.launch {
+                ssh.listFiles(_currentFolder.value).onSuccess { list ->
+                    _files.value = list
+                }.onFailure {
+                    _files.value = emptyList()
+                }
+            }
+        } else {
+            _files.value = workspace.listFiles(_currentFolder.value)
+        }
+    }
+
+    fun openNode(node: WorkspaceFileNode) {
+        if (node.isDirectory) {
+            _currentFolder.value = node.relativePath
+            refreshFiles()
+        } else {
+            _openedFilePath.value = node.relativePath
+            if (_executionTarget.value == ExecutionTarget.REMOTE_SSH && ssh.isConnected()) {
+                _openedFileContent.value = "Loading from SSH…"
+                viewModelScope.launch {
+                    _openedFileContent.value = ssh.readFile(node.relativePath).getOrElse { "SSH Read Error: ${it.message}" }
+                }
+            } else {
+                _openedFileContent.value = runCatching { workspace.readFile(node.relativePath) }.getOrElse { "Error: ${it.message}" }
+            }
+        }
+    }
+
+    fun closeOpenedFile() {
+        _openedFilePath.value = null
+    }
+
+    fun navigateUpFolder() {
+        val cur = _currentFolder.value
+        if (cur.isBlank()) return
+        _currentFolder.value = cur.substringBeforeLast('/', "")
+        refreshFiles()
+    }
+
+    fun createNewFile(name: String) {
+        val clean = name.trim().trimStart('/')
+        if (clean.isEmpty()) return
+        val targetPath = if (_currentFolder.value.isBlank()) clean else "${_currentFolder.value}/$clean"
+        if (_executionTarget.value == ExecutionTarget.REMOTE_SSH && ssh.isConnected()) {
+            viewModelScope.launch {
+                ssh.writeFile(targetPath, "// Created via Kobrix Code SSH\n")
+                refreshFiles()
+            }
+        } else {
+            workspace.writeWithCheckpoint("manual_${System.currentTimeMillis()}", targetPath, "// Created in Kobrix Code\n")
+            refreshFiles()
+        }
+    }
+
+    fun runShellCommand(cmd: String) {
+        val clean = cmd.trim()
+        if (clean.isEmpty()) return
+        if (clean == "clear") {
+            _terminalLines.value = emptyList()
+            return
+        }
+        val prefix = if (_executionTarget.value == ExecutionTarget.REMOTE_SSH && ssh.isConnected()) "ssh$" else "$"
+        _terminalLines.update { it + TerminalLine(UUID.randomUUID().toString(), "$prefix $clean", isCommand = true) }
+        viewModelScope.launch {
+            val out = runCatching { harness.runShell(clean, _executionTarget.value) }.getOrElse { "Error: ${it.message}" }
+            val lines = out.lines().map { line ->
+                TerminalLine(UUID.randomUUID().toString(), line, isError = line.contains("error", ignoreCase = true))
+            }
+            _terminalLines.update { (it + lines).takeLast(250) }
+            refreshFiles()
+        }
+    }
+
+    fun toggleMcpServer(id: String) {
+        val updated = _mcpServers.value.map { if (it.id == id) it.copy(enabled = !it.enabled) else it }
+        _mcpServers.value = updated
+        repo.saveMcpServers(updated)
+    }
+
+    fun addMcpServer(name: String, url: String, description: String) {
+        val id = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "mcp-${System.currentTimeMillis()}" }
+        if (_mcpServers.value.any { it.id == id }) return
+        val updated = _mcpServers.value + McpServerConfig(
+            id = id,
+            name = name.trim(),
+            url = url.trim(),
+            description = description.trim().ifBlank { "Custom MCP server" },
+            enabled = true
+        )
+        _mcpServers.value = updated
+        repo.saveMcpServers(updated)
+    }
+
+    fun testMcpServer(id: String) {
+        val srv = _mcpServers.value.firstOrNull { it.id == id } ?: return
+        updateMcpStatus(id, "Connecting…", srv.discoveredTools)
+        viewModelScope.launch {
+            val res = mcpClient.listTools(srv)
+            res.onSuccess { tools ->
+                updateMcpStatus(id, "Connected (${tools.size} tools)", tools)
+            }.onFailure { err ->
+                updateMcpStatus(id, "Error: ${err.message?.take(60)}", emptyList())
+            }
+        }
+    }
+
+    private fun updateMcpStatus(id: String, status: String, tools: List<String>) {
+        val updated = _mcpServers.value.map {
+            if (it.id == id) it.copy(lastStatus = status, discoveredTools = tools) else it
+        }
+        _mcpServers.value = updated
+        repo.saveMcpServers(updated)
+    }
+
+    fun triggerToolchainInstall(id: String) {
+        val item = _toolchains.value.firstOrNull { it.id == id } ?: return
+        if (item.installing) return
+
+        viewModelScope.launch {
+            ToolchainService.start(app, "Kobrix Toolchain", "Installing ${item.name}…")
+            updateToolchain(id) { it.copy(installing = true, currentStep = 0, totalSteps = 4, statusMessage = "Starting…") }
+
+            val result = when (id) {
+                "ubuntu-proot" -> sandbox.installUbuntuRootfs { ev -> handleToolchainEvent(id, ev) }
+                "craft-anything" -> sandbox.runToolchainScript("toolchains/craft_setup.sh") { ev -> handleToolchainEvent(id, ev) }
+                "rea-agents" -> sandbox.runToolchainScript("toolchains/rea_setup.sh") { ev -> handleToolchainEvent(id, ev) }
+                else -> Result.failure(IllegalArgumentException("Unknown toolchain $id"))
+            }
+
+            result.onFailure { err ->
+                updateToolchain(id) { it.copy(installing = false, statusMessage = "Failed: ${err.message}") }
+            }
+            ToolchainService.stop(app)
+        }
+    }
+
+    private fun handleToolchainEvent(id: String, ev: ToolchainEvent) {
+        when (ev) {
+            is ToolchainEvent.Step -> updateToolchain(id) {
+                it.copy(currentStep = ev.current, totalSteps = ev.total, stepTitle = ev.title, statusMessage = ev.title)
+            }
+            is ToolchainEvent.Warn -> updateToolchain(id) { it.copy(statusMessage = "Warn: ${ev.message}") }
+            is ToolchainEvent.Fail -> updateToolchain(id) { it.copy(installing = false, statusMessage = "Failed: ${ev.message}") }
+            is ToolchainEvent.Done -> updateToolchain(id) {
+                it.copy(installing = false, installed = true, statusMessage = "Installed & verified")
+            }
+            is ToolchainEvent.Log -> updateToolchain(id) {
+                if (ev.line.isNotBlank()) it.copy(statusMessage = ev.line.take(90)) else it
+            }
+        }
+    }
+
+    private fun updateToolchain(id: String, transform: (ToolchainItem) -> ToolchainItem) {
+        _toolchains.update { list -> list.map { if (it.id == id) transform(it) else it } }
+    }
+}

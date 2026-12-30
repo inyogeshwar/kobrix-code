@@ -1,0 +1,327 @@
+package com.kobrix.code.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kobrix.code.ui.components.KobrixSplashScreen
+import com.kobrix.code.ui.screens.ChatScreen
+import com.kobrix.code.ui.screens.ChatsHomeScreen
+import com.kobrix.code.ui.screens.FilesScreen
+import com.kobrix.code.ui.screens.ProvidersScreen
+import com.kobrix.code.ui.screens.SelectModelSheet
+import com.kobrix.code.ui.screens.SettingsScreen
+import com.kobrix.code.ui.screens.ShellScreen
+import com.kobrix.code.ui.screens.WebPreviewOverlay
+import com.kobrix.code.ui.theme.KobrixAuraBackground
+import com.kobrix.code.ui.theme.LocalKobrixPalette
+
+@Composable
+fun KobrixMainScaffold(vm: KobrixViewModel) {
+    val showSplash by vm.showSplash.collectAsState()
+    val dest by vm.currentDestination.collectAsState()
+    val sessions by vm.sessions.collectAsState()
+    val activeSession by vm.activeSession.collectAsState()
+    val messages by vm.messages.collectAsState()
+    val isBusy by vm.isBusy.collectAsState()
+    val agentMode by vm.agentMode.collectAsState()
+    val reasoningEffort by vm.reasoningEffort.collectAsState()
+    val darkTheme by vm.darkTheme.collectAsState()
+    val accentPreset by vm.accentPreset.collectAsState()
+    val showMascot by vm.showMascot.collectAsState()
+    val autoApproveSafe by vm.autoApproveSafe.collectAsState()
+    val executionTarget by vm.executionTarget.collectAsState()
+    val openCodeSummary by vm.openCodeSummary.collectAsState()
+    val openCodeProfile by vm.openCodeProfile.collectAsState()
+    val openCodeConnected by vm.openCodeConnected.collectAsState()
+    val openCodeStatus by vm.openCodeStatus.collectAsState()
+    val sshProfile by vm.sshProfile.collectAsState()
+    val sshConnected by vm.sshConnected.collectAsState()
+    val sshStatus by vm.sshStatus.collectAsState()
+    val pendingApproval by vm.pendingApproval.collectAsState()
+    val providers by vm.providers.collectAsState()
+    val configuredProviders by vm.configuredProviders.collectAsState()
+    val fetchStatusByProvider by vm.fetchStatusByProvider.collectAsState()
+    val selectedProviderId by vm.selectedProviderId.collectAsState()
+    val selectedModelId by vm.selectedModelId.collectAsState()
+    val activeWorkspace by vm.activeWorkspace.collectAsState()
+    val workspaces by vm.workspaces.collectAsState()
+    val currentFolder by vm.currentFolder.collectAsState()
+    val files by vm.files.collectAsState()
+    val openedFilePath by vm.openedFilePath.collectAsState()
+    val openedFileContent by vm.openedFileContent.collectAsState()
+    val previewPath by vm.previewPath.collectAsState()
+    val watchLiveOpen by vm.browserController.watchLiveOpen.collectAsState()
+    val savedLogins by vm.savedBrowserLogins.collectAsState()
+    val backups by vm.backups.collectAsState()
+    val backupStatus by vm.backupStatus.collectAsState()
+    val terminalLines by vm.terminalLines.collectAsState()
+    val mcpServers by vm.mcpServers.collectAsState()
+    val toolchains by vm.toolchains.collectAsState()
+
+    var showModelSheet by remember { mutableStateOf(false) }
+
+    val activeProvider = providers.firstOrNull { it.id == selectedProviderId }
+    val activeModelName = activeProvider
+        ?.models
+        ?.firstOrNull { it.id == selectedModelId }
+        ?.displayName ?: selectedModelId
+
+    BackHandler(enabled = !showSplash) {
+        vm.navigateBack()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = dest,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "nav"
+        ) { screen ->
+            when (screen) {
+                KobrixDestination.CHATS -> {
+                    ChatsHomeScreen(
+                        sessions = sessions,
+                        workspaces = workspaces,
+                        executionTarget = executionTarget,
+                        activeEngineName = activeProvider?.name ?: selectedProviderId,
+                        backups = backups,
+                        backupStatus = backupStatus,
+                        onOpenSession = { vm.openSession(it) },
+                        onCreateSession = { folder, name, copyFrom ->
+                            vm.createNewSession(folder, name, copyFrom)
+                        },
+                        onRenameSession = { id, title -> vm.renameSession(id, title) },
+                        onDeleteSession = { vm.deleteSession(it) },
+                        onRefresh = { vm.refreshSessionsAndFiles() },
+                        onOpenBrowser = { vm.openPreview("kobrix://newtab") },
+                        onOpenSettings = { vm.navigateTo(KobrixDestination.SETTINGS) },
+                        onOpenFilesDrawer = { vm.navigateTo(KobrixDestination.FILES) },
+                        onCreateBackup = { vm.createBackupNow() },
+                        onRestoreBackup = { vm.restoreBackup(it) }
+                    )
+                }
+
+                KobrixDestination.CHAT -> {
+                    ChatScreen(
+                        session = activeSession,
+                        messages = messages,
+                        isBusy = isBusy,
+                        activeModelDisplayName = activeModelName,
+                        activeModelId = selectedModelId,
+                        agentMode = agentMode,
+                        reasoningEffort = reasoningEffort,
+                        showMascot = showMascot,
+                        pendingApproval = pendingApproval,
+                        customCommands = openCodeSummary.commands,
+                        onBackToChats = { vm.navigateBack() },
+                        onOpenFiles = { vm.navigateTo(KobrixDestination.FILES) },
+                        onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
+                        onOpenBrowser = { vm.openPreview("kobrix://newtab") },
+                        onOpenSettings = { vm.navigateTo(KobrixDestination.SETTINGS) },
+                        onOpenModelSheet = { showModelSheet = true },
+                        onCycleMode = { vm.cycleAgentMode() },
+                        onSendPrompt = { vm.sendPrompt(it) },
+                        onStop = { vm.stopAgent() },
+                        onApprove = { vm.resolveApproval(it) },
+                        onRevertDiff = { execId, path -> vm.revertDiff(execId, path) },
+                        onOpenPreview = { vm.openPreview(it) }
+                    )
+                }
+
+                KobrixDestination.SETTINGS -> {
+                    SettingsScreen(
+                        activeWorkspace = activeWorkspace,
+                        activeWorkspacePath = vm.activeWorkspaceDir().absolutePath,
+                        executionTarget = executionTarget,
+                        darkTheme = darkTheme,
+                        accentPreset = accentPreset,
+                        showMascot = showMascot,
+                        autoApproveSafe = autoApproveSafe,
+                        toolchains = toolchains,
+                        mcpServers = mcpServers,
+                        openCodeSummary = openCodeSummary,
+                        openCodeProfile = openCodeProfile,
+                        openCodeConnected = openCodeConnected,
+                        openCodeStatus = openCodeStatus,
+                        sshProfile = sshProfile,
+                        sshConnected = sshConnected,
+                        sshStatus = sshStatus,
+                        onBack = { vm.navigateBack() },
+                        onOpenProviders = { vm.navigateTo(KobrixDestination.PROVIDERS) },
+                        onOpenBrowser = { vm.openPreview("kobrix://newtab") },
+                        onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
+                        onToggleDarkTheme = { vm.setDarkTheme(it) },
+                        onSelectAccentPreset = { vm.setAccentPreset(it) },
+                        onToggleShowMascot = { vm.setShowMascot(it) },
+                        onToggleAutoApprove = { vm.setAutoApproveSafe(it) },
+                        onSelectExecutionTarget = { vm.setExecutionTarget(it) },
+                        onInstallToolchain = { vm.triggerToolchainInstall(it) },
+                        onRecheckToolchains = { vm.recheckToolchains() },
+                        onCreateStarterSkills = { vm.createStarterSkillsAndCommands() },
+                        onToggleMcp = { vm.toggleMcpServer(it) },
+                        onTestMcp = { vm.testMcpServer(it) },
+                        onAddMcp = { n, u, d -> vm.addMcpServer(n, u, d) },
+                        onConnectOpenCode = { vm.connectOpenCodeServer(it) },
+                        onDisconnectOpenCode = { vm.disconnectOpenCodeServer() },
+                        onConnectSsh = { vm.connectSsh(it) },
+                        onDisconnectSsh = { vm.disconnectSsh() }
+                    )
+                }
+
+                KobrixDestination.PROVIDERS -> {
+                    ProvidersScreen(
+                        configuredProviders = configuredProviders,
+                        allCatalogProviders = providers,
+                        fetchStatusByProvider = fetchStatusByProvider,
+                        getApiKey = { vm.getApiKey(it) },
+                        getBaseUrl = { vm.getBaseUrl(it) },
+                        onBack = { vm.navigateBack() },
+                        onToggleProvider = { id, enabled -> vm.toggleConfiguredProvider(id, enabled) },
+                        onSaveProviderCredentials = { id, name, url, kind, key ->
+                            vm.saveProviderCredentials(id, name, url, kind, key)
+                        },
+                        onAddCustomProvider = { name, url, kind, key ->
+                            vm.addCustomProvider(name, url, kind, key)
+                        },
+                        onFetchModels = { vm.fetchModelsForProvider(it) },
+                        onDeleteProvider = { vm.deleteConfiguredProvider(it) },
+                        onActivateFromCatalog = { vm.activateCatalogProvider(it) }
+                    )
+                }
+
+                KobrixDestination.FILES -> {
+                    val p = LocalKobrixPalette.current
+                    KobrixAuraBackground {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { vm.navigateBack() }) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = p.textPrimary)
+                                }
+                                Text(
+                                    text = "Project files",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = p.crimsonPrimary
+                                )
+                            }
+                            FilesScreen(
+                                workspaceName = activeWorkspace,
+                                currentFolder = currentFolder,
+                                files = files,
+                                openedFilePath = openedFilePath,
+                                openedFileContent = openedFileContent,
+                                onOpenNode = { vm.openNode(it) },
+                                onCloseFile = { vm.closeOpenedFile() },
+                                onNavigateUp = { vm.navigateUpFolder() },
+                                onRefresh = { vm.refreshFiles() },
+                                onCreateFile = { vm.createNewFile(it) },
+                                onOpenPreview = { vm.openPreview(it) }
+                            )
+                        }
+                    }
+                }
+
+                KobrixDestination.SHELL -> {
+                    val p = LocalKobrixPalette.current
+                    KobrixAuraBackground {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { vm.navigateBack() }) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = p.textPrimary)
+                                }
+                                Text(
+                                    text = "Linux terminal",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = p.crimsonPrimary
+                                )
+                            }
+                            ShellScreen(
+                                lines = terminalLines,
+                                onRunCommand = { vm.runShellCommand(it) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fullscreen Interactive AI Browser / Watch Live Overlay
+        val currentPreview = previewPath ?: if (watchLiveOpen) "" else null
+        if (currentPreview != null) {
+            WebPreviewOverlay(
+                browserController = vm.browserController,
+                entryTarget = currentPreview,
+                savedLogins = savedLogins,
+                onSaveLogin = { d, u, pw -> vm.saveBrowserLogin(d, u, pw) },
+                onDeleteLogin = { vm.deleteBrowserLogin(it) },
+                onClose = { vm.closePreview() }
+            )
+        }
+
+        // Animated Splash Screen on App Launch
+        if (showSplash) {
+            KobrixSplashScreen(onFinished = { vm.dismissSplash() })
+        }
+    }
+
+    if (showModelSheet) {
+        SelectModelSheet(
+            providers = providers,
+            configuredProviders = configuredProviders,
+            selectedProviderId = selectedProviderId,
+            selectedModelId = selectedModelId,
+            reasoningEffort = reasoningEffort,
+            agentMode = agentMode,
+            onSelectModel = { pid, mid -> vm.selectProviderAndModel(pid, mid) },
+            onSelectEffort = { vm.setReasoningEffort(it) },
+            onSelectMode = { vm.setAgentMode(it) },
+            onDismiss = { showModelSheet = false }
+        )
+    }
+}

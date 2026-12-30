@@ -1,0 +1,408 @@
+package com.kobrix.code.core.storage
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import com.kobrix.code.core.model.AccentPreset
+import com.kobrix.code.core.model.AiModelSpec
+import com.kobrix.code.core.model.AiProviderSpec
+import com.kobrix.code.core.model.BrowserBookmark
+import com.kobrix.code.core.model.BrowserDownloadItem
+import com.kobrix.code.core.model.BrowserExtensionItem
+import com.kobrix.code.core.model.BrowserHistoryEntry
+import com.kobrix.code.core.model.BrowserLoginCredential
+import com.kobrix.code.core.model.ChatMessageUi
+import com.kobrix.code.core.model.ChatSessionSummary
+import com.kobrix.code.core.model.ConfiguredProviderEntry
+import com.kobrix.code.core.model.McpServerConfig
+import com.kobrix.code.core.model.ReasoningEffort
+import com.kobrix.code.engine.opencode.OpenCodeServerProfile
+import com.kobrix.code.engine.ssh.SshProfile
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+
+class ProviderCatalogRepository(private val context: Context) {
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val sessionsDir = File(context.filesDir, "sessions").apply { mkdirs() }
+
+    private val prefs: SharedPreferences by lazy {
+        runCatching {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                "kobrix_secure_vault",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }.getOrElse {
+            context.getSharedPreferences("kobrix_vault_fallback", Context.MODE_PRIVATE)
+        }
+    }
+
+    fun loadProviders(): List<AiProviderSpec> {
+        val raw = context.assets.open("providers.json").bufferedReader().use { it.readText() }
+        val root = json.parseToJsonElement(raw).jsonArray
+        val builtIn = root.map { el ->
+            val obj = el.jsonObject
+            val models = obj["models"]?.jsonArray?.mapNotNull { mEl ->
+                val tuple = mEl.jsonArray
+                if (tuple.size < 9) return@mapNotNull null
+                AiModelSpec(
+                    id = tuple[0].jsonPrimitive.content,
+                    displayName = tuple[1].jsonPrimitive.content,
+                    contextWindow = tuple[2].jsonPrimitive.intOrNull ?: 32768,
+                    supportsReasoning = (tuple[3].jsonPrimitive.intOrNull ?: 0) == 1,
+                    inputPricePer1M = tuple[4].jsonPrimitive.doubleOrNull ?: 0.0,
+                    outputPricePer1M = tuple[5].jsonPrimitive.doubleOrNull ?: 0.0,
+                    cacheReadPricePer1M = tuple[6].jsonPrimitive.doubleOrNull ?: 0.0,
+                    cacheWritePricePer1M = tuple[7].jsonPrimitive.doubleOrNull ?: 0.0,
+                    maxOutputTokens = tuple[8].jsonPrimitive.intOrNull ?: 8192
+                )
+            } ?: emptyList()
+
+            AiProviderSpec(
+                id = obj["id"]!!.jsonPrimitive.content,
+                name = obj["name"]!!.jsonPrimitive.content,
+                kind = obj["kind"]!!.jsonPrimitive.content,
+                api = obj["api"]!!.jsonPrimitive.content,
+                env = obj["env"]?.jsonPrimitive?.content ?: "",
+                models = models
+            )
+        }
+
+        val configured = loadConfiguredProviders()
+        val extraCustom = configured
+            .filter { custom -> builtIn.none { it.id == custom.id } }
+            .map { custom ->
+                AiProviderSpec(
+                    id = custom.id,
+                    name = custom.name,
+                    kind = custom.kind,
+                    api = custom.baseUrl,
+                    env = "API_KEY",
+                    models = custom.fetchedModels.ifEmpty {
+                        listOf(
+                            AiModelSpec(
+                                id = "default-model",
+                                displayName = "${custom.name} Default",
+                                contextWindow = 128000,
+                                supportsReasoning = true,
+                                inputPricePer1M = 0.0,
+                                outputPricePer1M = 0.0,
+                                cacheReadPricePer1M = 0.0,
+                                cacheWritePricePer1M = 0.0,
+                                maxOutputTokens = 8192
+                            )
+                        )
+                    }
+                )
+            }
+
+        return extraCustom + builtIn.map { spec ->
+            val match = configured.firstOrNull { it.id == spec.id }
+            if (match != null && match.fetchedModels.isNotEmpty()) {
+                val merged = (match.fetchedModels + spec.models).distinctBy { it.id }
+                spec.copy(models = merged)
+            } else spec
+        }
+    }
+
+    fun loadConfiguredProviders(): List<ConfiguredProviderEntry> {
+        val raw = prefs.getString("configured_providers_json", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { return json.decodeFromString<List<ConfiguredProviderEntry>>(raw) }
+        }
+        return listOf(
+            ConfiguredProviderEntry(
+                id = "openrouter",
+                name = "OpenRouter",
+                baseUrl = "https://openrouter.ai/api/v1",
+                kind = "openai",
+                isCustom = false,
+                enabled = true
+            ),
+            ConfiguredProviderEntry(
+                id = "openai",
+                name = "OpenAI",
+                baseUrl = "https://api.openai.com/v1",
+                kind = "openai",
+                isCustom = false,
+                enabled = false
+            ),
+            ConfiguredProviderEntry(
+                id = "anthropic",
+                name = "Anthropic",
+                baseUrl = "https://api.anthropic.com",
+                kind = "anthropic",
+                isCustom = false,
+                enabled = false
+            ),
+            ConfiguredProviderEntry(
+                id = "deepseek",
+                name = "DeepSeek",
+                baseUrl = "https://api.deepseek.com/v1",
+                kind = "openai",
+                isCustom = false,
+                enabled = false
+            )
+        )
+    }
+
+    fun saveConfiguredProviders(entries: List<ConfiguredProviderEntry>) {
+        prefs.edit().putString("configured_providers_json", json.encodeToString(entries)).apply()
+    }
+
+    fun getApiKey(providerId: String): String =
+        prefs.getString("key_$providerId", "") ?: ""
+
+    fun setApiKey(providerId: String, apiKey: String) {
+        prefs.edit().putString("key_$providerId", apiKey.trim()).apply()
+    }
+
+    fun getCustomBaseUrl(providerId: String): String =
+        prefs.getString("url_$providerId", "") ?: ""
+
+    fun setCustomBaseUrl(providerId: String, url: String) {
+        prefs.edit().putString("url_$providerId", url.trim()).apply()
+    }
+
+    fun getSelectedProviderId(): String =
+        prefs.getString("selected_provider", "openrouter") ?: "openrouter"
+
+    fun setSelectedProviderId(id: String) {
+        prefs.edit().putString("selected_provider", id).apply()
+    }
+
+    fun getSelectedModelId(): String =
+        prefs.getString("selected_model", "deepseek/deepseek-chat-v3-0324:free")
+            ?: "deepseek/deepseek-chat-v3-0324:free"
+
+    fun setSelectedModelId(id: String) {
+        prefs.edit().putString("selected_model", id).apply()
+    }
+
+    fun getReasoningEffort(): ReasoningEffort {
+        val raw = prefs.getString("reasoning_effort", ReasoningEffort.AUTO.name)
+        return runCatching { ReasoningEffort.valueOf(raw ?: "AUTO") }.getOrDefault(ReasoningEffort.AUTO)
+    }
+
+    fun setReasoningEffort(effort: ReasoningEffort) {
+        prefs.edit().putString("reasoning_effort", effort.name).apply()
+    }
+
+    fun isDarkTheme(): Boolean = prefs.getBoolean("dark_theme", false)
+
+    fun setDarkTheme(dark: Boolean) {
+        prefs.edit().putBoolean("dark_theme", dark).apply()
+    }
+
+    fun getAccentPreset(): AccentPreset {
+        val raw = prefs.getString("accent_preset", AccentPreset.CRIMSON_ROSE.name)
+        return runCatching { AccentPreset.valueOf(raw ?: AccentPreset.CRIMSON_ROSE.name) }
+            .getOrDefault(AccentPreset.CRIMSON_ROSE)
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        prefs.edit().putString("accent_preset", preset.name).apply()
+    }
+
+    fun isShowMascot(): Boolean = prefs.getBoolean("show_mascot", true)
+
+    fun setShowMascot(show: Boolean) {
+        prefs.edit().putBoolean("show_mascot", show).apply()
+    }
+
+    fun isAutoApproveReadsAndSafe(): Boolean = prefs.getBoolean("auto_approve_safe", true)
+
+    fun setAutoApproveReadsAndSafe(value: Boolean) {
+        prefs.edit().putBoolean("auto_approve_safe", value).apply()
+    }
+
+    fun isBrowserAiAccessEnabled(): Boolean = prefs.getBoolean("browser_ai_access", true)
+
+    fun setBrowserAiAccessEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("browser_ai_access", enabled).apply()
+    }
+
+    fun loadBrowserLogins(): List<BrowserLoginCredential> {
+        val raw = prefs.getString("browser_logins_json", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<BrowserLoginCredential>>(raw) }.getOrDefault(emptyList())
+    }
+
+    fun saveBrowserLogins(list: List<BrowserLoginCredential>) {
+        prefs.edit().putString("browser_logins_json", json.encodeToString(list)).apply()
+    }
+
+    fun loadBrowserHistory(): List<BrowserHistoryEntry> {
+        val raw = prefs.getString("browser_history_json", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<BrowserHistoryEntry>>(raw) }.getOrDefault(emptyList())
+    }
+
+    fun saveBrowserHistory(list: List<BrowserHistoryEntry>) {
+        prefs.edit().putString("browser_history_json", json.encodeToString(list.take(250))).apply()
+    }
+
+    fun loadBrowserBookmarks(): List<BrowserBookmark> {
+        val raw = prefs.getString("browser_bookmarks_json", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { return json.decodeFromString<List<BrowserBookmark>>(raw) }
+        }
+        return listOf(
+            BrowserBookmark("bm-gh", "GitHub", "https://github.com"),
+            BrowserBookmark("bm-godot", "Godot 4 Docs", "https://docs.godotengine.org"),
+            BrowserBookmark("bm-mdn", "MDN Web Docs", "https://developer.mozilla.org")
+        )
+    }
+
+    fun saveBrowserBookmarks(list: List<BrowserBookmark>) {
+        prefs.edit().putString("browser_bookmarks_json", json.encodeToString(list)).apply()
+    }
+
+    fun loadBrowserDownloads(): List<BrowserDownloadItem> {
+        val raw = prefs.getString("browser_downloads_json", null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<BrowserDownloadItem>>(raw) }.getOrDefault(emptyList())
+    }
+
+    fun saveBrowserDownloads(list: List<BrowserDownloadItem>) {
+        prefs.edit().putString("browser_downloads_json", json.encodeToString(list.take(150))).apply()
+    }
+
+    fun loadBrowserExtensions(): List<BrowserExtensionItem> {
+        val raw = prefs.getString("browser_extensions_json", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching { return json.decodeFromString<List<BrowserExtensionItem>>(raw) }
+        }
+        return defaultBrowserExtensions()
+    }
+
+    fun saveBrowserExtensions(list: List<BrowserExtensionItem>) {
+        prefs.edit().putString("browser_extensions_json", json.encodeToString(list)).apply()
+    }
+
+    private fun defaultBrowserExtensions(): List<BrowserExtensionItem> = listOf(
+        BrowserExtensionItem(
+            id = "ext-adshield",
+            name = "Ad & Tracker Shield",
+            description = "Blocks common ad networks, telemetry & popups on-device",
+            version = "2.1",
+            enabled = true,
+            isBuiltIn = true
+        ),
+        BrowserExtensionItem(
+            id = "ext-darkreader",
+            name = "Dark Reader",
+            description = "Applies smart inverted dark theme to bright web pages",
+            version = "1.4",
+            enabled = false,
+            isBuiltIn = true,
+            scriptJs = "(function(){if(document.getElementById('kobrix-dark-ext'))return;var s=document.createElement('style');s.id='kobrix-dark-ext';s.textContent='html{filter:invert(0.92) hue-rotate(180deg)!important;background:#111!important;}img,video,picture,canvas{filter:invert(1) hue-rotate(180deg)!important;}';document.head.appendChild(s);})();"
+        ),
+        BrowserExtensionItem(
+            id = "ext-devtools",
+            name = "Mobile DevTools Floating Pill",
+            description = "Injects live DOM element outline & console overlay button",
+            version = "1.2",
+            enabled = false,
+            isBuiltIn = true,
+            scriptJs = "(function(){if(document.getElementById('kobrix-dt-pill'))return;var b=document.createElement('div');b.id='kobrix-dt-pill';b.textContent='DOM';b.style.cssText='position:fixed;bottom:14px;right:14px;z-index:999999;background:#1a73e8;color:#fff;font:600 11px monospace;padding:6px 10px;border-radius:18px;box-shadow:0 3px 10px rgba(0,0,0,.3)';b.onclick=function(){var on=window.__kdt=!window.__kdt;document.querySelectorAll('*').forEach(function(e){e.style.outline=on?'1px solid rgba(26,115,232,0.35)':''});};document.body.appendChild(b);})();"
+        ),
+        BrowserExtensionItem(
+            id = "ext-reader",
+            name = "Clean Reader Font",
+            description = "Boosts article typography contrast & removes sticky banners",
+            version = "1.0",
+            enabled = false,
+            isBuiltIn = true,
+            scriptJs = "(function(){document.querySelectorAll('[class*=\"cookie\"],[id*=\"cookie\"],[class*=\"banner\"]').forEach(function(el){if(el.offsetHeight<260)el.style.display='none';});})();"
+        )
+    )
+
+    fun loadSessions(): List<ChatSessionSummary> {
+        val raw = prefs.getString("chat_sessions_json", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                return json.decodeFromString<List<ChatSessionSummary>>(raw)
+                    .sortedByDescending { it.updatedAtMs }
+            }
+        }
+        return emptyList()
+    }
+
+    fun saveSessions(sessions: List<ChatSessionSummary>) {
+        prefs.edit().putString("chat_sessions_json", json.encodeToString(sessions)).apply()
+    }
+
+    fun loadSessionMessages(sessionId: String): List<ChatMessageUi> {
+        val file = File(sessionsDir, "$sessionId.json")
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            json.decodeFromString<List<ChatMessageUi>>(file.readText())
+                .map { it.copy(isStreaming = false) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveSessionMessages(sessionId: String, messages: List<ChatMessageUi>) {
+        val file = File(sessionsDir, "$sessionId.json")
+        file.writeText(json.encodeToString(messages))
+    }
+
+    fun deleteSessionMessages(sessionId: String) {
+        File(sessionsDir, "$sessionId.json").delete()
+    }
+
+    fun loadMcpServers(): List<McpServerConfig> {
+        val saved = prefs.getString("mcp_servers_json", null)
+        if (!saved.isNullOrBlank()) {
+            runCatching { return json.decodeFromString<List<McpServerConfig>>(saved) }
+        }
+        return listOf(
+            McpServerConfig(
+                id = "exa-search",
+                name = "Exa Web Search MCP",
+                url = "https://mcp.exa.ai/mcp",
+                description = "Live web & code documentation search via Streamable HTTP MCP",
+                enabled = true
+            ),
+            McpServerConfig(
+                id = "local-bridge",
+                name = "Kobrix Local / PC Bridge",
+                url = "http://127.0.0.1:4096/mcp",
+                description = "Connect to your PC or VPS agent / Craft / REA MCP server",
+                enabled = false
+            )
+        )
+    }
+
+    fun saveMcpServers(servers: List<McpServerConfig>) {
+        prefs.edit().putString("mcp_servers_json", json.encodeToString(servers)).apply()
+    }
+
+    fun loadSshProfile(): SshProfile {
+        val raw = prefs.getString("ssh_profile_json", null) ?: return SshProfile()
+        return runCatching { json.decodeFromString<SshProfile>(raw) }.getOrDefault(SshProfile())
+    }
+
+    fun saveSshProfile(profile: SshProfile) {
+        prefs.edit().putString("ssh_profile_json", json.encodeToString(profile)).apply()
+    }
+
+    fun loadOpenCodeProfile(): OpenCodeServerProfile {
+        val raw = prefs.getString("opencode_profile_json", null) ?: return OpenCodeServerProfile()
+        return runCatching { json.decodeFromString<OpenCodeServerProfile>(raw) }.getOrDefault(OpenCodeServerProfile())
+    }
+
+    fun saveOpenCodeProfile(profile: OpenCodeServerProfile) {
+        prefs.edit().putString("opencode_profile_json", json.encodeToString(profile)).apply()
+    }
+}

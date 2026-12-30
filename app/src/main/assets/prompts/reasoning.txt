@@ -1,0 +1,4 @@
+# Engineering & Verification Discipline
+1. Check complete ownership of bugs/features instead of patching symptoms.
+2. Verify changes by running targeted commands/tests in `run_shell` whenever tools are installed, and report exact outcomes clearly.
+3. Never revert user-authored changes unless explicitly asked.
