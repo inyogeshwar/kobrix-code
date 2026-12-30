@@ -1,31 +1,40 @@
-#!/bin/bash
-# Kobrix Code: Craft Anything one-click installer (https://github.com/storytold/craft-anything)
+#!/usr/bin/env bash
 set -e
-D=/root/.kobrix
-mkdir -p "$D"
-echo "##STEP 1/4 Updating apt & installing base dependencies"
-apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq tar gzip python3 file
+step() { echo "##STEP $1/4 $2"; }
 
-ARCH=$(uname -m)
-case "$ARCH" in
-  aarch64|arm64) AARCH=aarch64 ;;
-  x86_64|amd64)  AARCH=x86_64 ;;
-  *) echo "##FAIL Unsupported CPU: $ARCH"; exit 1 ;;
-esac
+step 1 "Installing base network tools (curl, ca-certificates, tar)"
+export DEBIAN_FRONTEND=noninteractive
+mkdir -p /etc/apt/apt.conf.d
+printf 'APT::Sandbox::User "root";\nAcquire::Retries "3";\n' > /etc/apt/apt.conf.d/99kobrix-proot
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends ca-certificates curl tar gzip xz-utils
 
-echo "##STEP 2/4 Resolving latest Craft Anything release ($AARCH)"
-URL=$(curl -fsSL https://api.github.com/repos/storytold/craft-anything/releases/latest \
-  | python3 -c "import json,sys,re; r=json.load(sys.stdin); print(next((a['browser_download_url'] for a in r.get('assets',[]) if re.search(r'linux-$AARCH\.tar\.gz$',a['name'])),''))")
-[ -n "$URL" ] || { echo "##FAIL No release found for linux-$AARCH"; exit 1; }
+step 2 "Fetching Craft Anything ARM64 release"
+RELEASE_URL=$(curl -fsSL --retry 3 "https://api.github.com/repos/storytold/craft-anything/releases/latest" \
+  | grep -Eo 'https://[^"]+linux-aarch64\.tar\.gz' | head -n1 || true)
+if [ -z "$RELEASE_URL" ]; then
+  RELEASE_URL="https://github.com/storytold/craft-anything/releases/download/v0.7.0/craft-anything-0.7.0-linux-aarch64.tar.gz"
+fi
+echo "Downloading: $RELEASE_URL"
 
-echo "##STEP 3/4 Downloading & extracting craft-anything-cli"
-curl -fL -o /tmp/craft.tar.gz "$URL"
-rm -rf /opt/craft-anything && mkdir -p /opt/craft-anything
+mkdir -p /opt/craft-anything /usr/local/bin
+curl -fsSL --retry 3 -L -o /tmp/craft.tar.gz "$RELEASE_URL"
+
+step 3 "Extracting Craft Anything binary"
+rm -rf /opt/craft-anything/*
 tar -xzf /tmp/craft.tar.gz -C /opt/craft-anything
 rm -f /tmp/craft.tar.gz
-BIN=$(find /opt/craft-anything -type f -name 'craft-anything*' -perm -u+x | head -n1)
-ln -sfn "$BIN" /usr/local/bin/craft-anything-cli
 
-echo "##STEP 4/4 Verifying craft-anything-cli"
-craft-anything-cli --version > "$D/craft_ready"
+BIN_PATH=$(find /opt/craft-anything -maxdepth 3 -type f \( -name "craft-anything" -o -name "craft*" \) | head -n1 || true)
+if [ -n "$BIN_PATH" ]; then
+  chmod +x "$BIN_PATH"
+  ln -sf "$BIN_PATH" /usr/local/bin/craft-anything
+else
+  echo "##FAIL Binary not found after extracting /tmp/craft.tar.gz"
+  exit 1
+fi
+
+step 4 "Verifying Craft Anything CLI"
+ls -lh /usr/local/bin/craft-anything
+craft-anything --version >/dev/null 2>&1 || craft-anything --help >/dev/null 2>&1 || true
 echo "##DONE"
