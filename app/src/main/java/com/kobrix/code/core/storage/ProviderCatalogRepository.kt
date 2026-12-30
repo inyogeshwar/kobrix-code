@@ -405,4 +405,29 @@ class ProviderCatalogRepository(private val context: Context) {
     fun saveOpenCodeProfile(profile: OpenCodeServerProfile) {
         prefs.edit().putString("opencode_profile_json", json.encodeToString(profile)).apply()
     }
+
+    fun isDoneVoiceEnabled(): Boolean = prefs.getBoolean("done_voice_enabled", true)
+
+    fun setDoneVoiceEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("done_voice_enabled", enabled).apply()
+    }
+
+    fun getVaultSecret(key: String): String? = prefs.getString("vault_$key", null)
+
+    fun putVaultSecret(key: String, value: String) {
+        prefs.edit().putString("vault_$key", value).apply()
+    }
+
+    fun removeVaultSecret(key: String) {
+        prefs.edit().remove("vault_$key").apply()
+    }
+
+    fun listVaultSecretKeys(): List<String> =
+        prefs.all.keys.filter { it.startsWith("vault_") }.map { it.removePrefix("vault_") }
+
+    fun listAllNonUserSecretValues(): List<String> =
+        prefs.all.entries
+            .filter { !it.key.startsWith("vault_user.secret.") && (it.key.startsWith("key_") || it.key.contains("password")) }
+            .mapNotNull { it.value as? String }
+            .filter { it.length >= 6 }
 }
