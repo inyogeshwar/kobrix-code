@@ -3,6 +3,8 @@ package com.kobrix.code.engine.opencode
 import android.content.Context
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -12,7 +14,8 @@ data class WorkspaceSkill(
     val name: String,
     val description: String,
     val content: String,
-    val sourcePath: String
+    val sourcePath: String,
+    val pluginId: String? = null
 )
 
 data class WorkspaceCommand(
@@ -23,21 +26,73 @@ data class WorkspaceCommand(
     val sourcePath: String
 )
 
+data class RuleSpec(
+    val name: String,
+    val content: String,
+    val sourcePath: String,
+    val pluginId: String? = null
+)
+
+data class AgentDefinition(
+    val name: String,
+    val description: String,
+    val systemPrompt: String,
+    val readOnly: Boolean = false,
+    val tools: List<String> = emptyList(),
+    val sourcePath: String,
+    val pluginId: String? = null,
+    val isBuiltIn: Boolean = false
+)
+
+data class PluginMcpSpec(
+    val serverName: String,
+    val url: String,
+    val pluginId: String
+)
+
+data class PluginSpec(
+    val id: String,
+    val name: String,
+    val displayName: String,
+    val description: String,
+    val version: String,
+    val enabled: Boolean,
+    val isBuiltIn: Boolean,
+    val sourcePath: String,
+    val skills: List<WorkspaceSkill> = emptyList(),
+    val agents: List<AgentDefinition> = emptyList(),
+    val rules: List<RuleSpec> = emptyList(),
+    val mcpServers: List<PluginMcpSpec> = emptyList()
+)
+
 data class OpenCodeConfigSummary(
     val defaultModel: String?,
     val configPath: String?,
     val skills: List<WorkspaceSkill>,
-    val commands: List<WorkspaceCommand>
+    val commands: List<WorkspaceCommand>,
+    val plugins: List<PluginSpec> = emptyList(),
+    val rules: List<RuleSpec> = emptyList(),
+    val agents: List<AgentDefinition> = emptyList(),
+    val pluginMcpServers: List<PluginMcpSpec> = emptyList()
 )
 
 /**
- * Loads OpenCode / Claude / Kobrix workspace configs (`opencode.json`, `opencode.jsonc`,
- * `.opencode/opencode.json`), skills (`SKILL.md`), and custom slash commands (`commands/<name>.md`)
- * directly on-device.
+ * Loads Kobrix / OpenCode / Antigravity-compatible workspace customizations:
+ * - Plugins (`plugin.json` + bundled `skills/`, `agents/`, `rules/`, `mcp_config.json`)
+ * - Skills (`SKILL.md` with YAML frontmatter)
+ * - Rules (`AGENTS.md`, `GEMINI.md`, `.kobrix/rules/` and `.agents/rules/` markdown files)
+ * - Agents (`.kobrix/agents/`, `.agents/agents/` markdown files + built-in `research`, `coder`, `reviewer`)
+ * - Custom slash commands (`commands/<name>.md`)
  */
 object OpenCodeWorkspaceLoader {
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    @Volatile
+    private var cachedBuiltInSkills: List<WorkspaceSkill>? = null
+
+    @Volatile
+    private var cachedRawBuiltInPlugins: List<PluginSpec>? = null
 
     private val skillDirs = listOf(
         ".kobrix/skills",
@@ -47,6 +102,41 @@ object OpenCodeWorkspaceLoader {
         ".agents/skills"
     )
 
+    private val pluginDirs = listOf(
+        ".kobrix/plugins",
+        ".agents/plugins",
+        ".claude-plugin"
+    )
+
+    private val ruleDirs = listOf(
+        ".kobrix/rules",
+        ".agents/rules",
+        ".opencode/rules",
+        ".cursor/rules",
+        ".continue/rules",
+        ".clinerules"
+    )
+
+    private val rootRuleFiles = listOf(
+        "AGENTS.md",
+        "GEMINI.md",
+        "CLAUDE.md",
+        ".clinerules",
+        ".roorules",
+        ".kilocoderules",
+        ".cursorrules",
+        ".goosehints",
+        ".github/copilot-instructions.md",
+        ".kobrix/AGENTS.md",
+        ".agents/AGENTS.md"
+    )
+
+    private val agentDirs = listOf(
+        ".kobrix/agents",
+        ".agents/agents",
+        ".claude/agents"
+    )
+
     private val commandDirs = listOf(
         ".kobrix/commands",
         ".opencode/commands",
@@ -54,14 +144,47 @@ object OpenCodeWorkspaceLoader {
         ".claude/commands"
     )
 
-    fun load(workspaceDir: File, context: Context? = null): OpenCodeConfigSummary {
+    fun load(
+        workspaceDir: File,
+        context: Context? = null,
+        pluginOverrides: Map<String, Boolean> = emptyMap()
+    ): OpenCodeConfigSummary {
         val (cfgPath, cfgObj) = readConfig(workspaceDir)
-        val defaultModel = cfgObj?.get("model")?.jsonPrimitive?.content
+        val defaultModel = cfgObj?.get("model")?.jsonPrimitive?.contentOrNull
+
+        val workspacePlugins = loadWorkspacePlugins(workspaceDir, pluginOverrides)
+        val builtInPlugins = if (context != null) loadBuiltInAssetPlugins(context, pluginOverrides) else emptyList()
+        val allPlugins = (workspacePlugins + builtInPlugins).distinctBy { it.name.lowercase() }
+        val enabledPlugins = allPlugins.filter { it.enabled }
+
         val workspaceSkills = loadSkills(workspaceDir)
+        val pluginSkills = enabledPlugins.flatMap { it.skills }
         val builtInSkills = if (context != null) loadBuiltInAssetSkills(context) else emptyList()
-        val combinedSkills = (workspaceSkills + builtInSkills).distinctBy { it.name.lowercase() }
+        val combinedSkills = (workspaceSkills + pluginSkills + builtInSkills).distinctBy { it.name.lowercase() }
+
+        val workspaceRules = loadWorkspaceRules(workspaceDir)
+        val pluginRules = enabledPlugins.flatMap { it.rules }
+        val combinedRules = (workspaceRules + pluginRules).distinctBy { it.sourcePath }
+
+        val workspaceAgents = loadWorkspaceAgents(workspaceDir)
+        val pluginAgents = enabledPlugins.flatMap { it.agents }
+        val builtInAgents = defaultBuiltInAgents()
+        val combinedAgents = (workspaceAgents + pluginAgents + builtInAgents).distinctBy { it.name.lowercase() }
+
+        val pluginMcp = (enabledPlugins.flatMap { it.mcpServers } + loadWorkspaceMcpServers(workspaceDir))
+            .distinctBy { it.serverName }
         val commands = loadCommands(workspaceDir)
-        return OpenCodeConfigSummary(defaultModel, cfgPath, combinedSkills, commands)
+
+        return OpenCodeConfigSummary(
+            defaultModel = defaultModel,
+            configPath = cfgPath,
+            skills = combinedSkills,
+            commands = commands,
+            plugins = allPlugins,
+            rules = combinedRules,
+            agents = combinedAgents,
+            pluginMcpServers = pluginMcp
+        )
     }
 
     fun loadPromptAsset(context: Context, name: String): String =
@@ -69,7 +192,51 @@ object OpenCodeWorkspaceLoader {
             context.assets.open("prompts/$name").bufferedReader().use { it.readText() }
         }.getOrDefault("")
 
+    private fun defaultBuiltInAgents(): List<AgentDefinition> = listOf(
+        AgentDefinition(
+            name = "research",
+            description = "Read-only codebase explorer. Maps files, symbols, call paths, and configs without modifying files.",
+            systemPrompt = """
+                You are a focused Research Subagent running in read-only mode.
+                Explore the codebase using list_files, find_files, read_file, and grep_search.
+                Cite exact file paths, line numbers, and symbol names you actually read.
+                Return a concise, structured report covering the exact findings requested.
+            """.trimIndent(),
+            readOnly = true,
+            tools = listOf("list_files", "find_files", "read_file", "grep_search", "load_skill", "web_fetch"),
+            sourcePath = "builtin://research",
+            isBuiltIn = true
+        ),
+        AgentDefinition(
+            name = "coder",
+            description = "Implementation specialist. Writes clean, minimal, well-typed code and runs verification commands.",
+            systemPrompt = """
+                You are a focused Implementation Subagent.
+                Read target files before editing, apply clean surgical edits with edit_file or write_file, and verify your work with run_shell when tools are available.
+                Report exact files modified, symbols changed, and verification output.
+            """.trimIndent(),
+            readOnly = false,
+            tools = listOf("list_files", "find_files", "read_file", "grep_search", "write_file", "edit_file", "run_shell", "load_skill"),
+            sourcePath = "builtin://coder",
+            isBuiltIn = true
+        ),
+        AgentDefinition(
+            name = "reviewer",
+            description = "Senior code reviewer. Audits diffs/files for correctness bugs, security flaws, regressions, and lifecycle leaks.",
+            systemPrompt = """
+                You are a Senior Code Reviewer Subagent (read-only).
+                Inspect complete files and callers using read_file, find_files, and grep_search.
+                Report findings grouped by severity (Critical, High, Medium, Low) with exact file:line citations and concrete fixes.
+            """.trimIndent(),
+            readOnly = true,
+            tools = listOf("list_files", "find_files", "read_file", "grep_search", "load_skill"),
+            sourcePath = "builtin://reviewer",
+            isBuiltIn = true
+        )
+    )
+
     private fun loadBuiltInAssetSkills(context: Context): List<WorkspaceSkill> {
+        cachedBuiltInSkills?.let { return it }
         val folders = runCatching { context.assets.list("skills")?.toList() ?: emptyList() }.getOrDefault(emptyList())
         return folders.mapNotNull { folder ->
             runCatching {
@@ -85,6 +252,310 @@ object OpenCodeWorkspaceLoader {
                     sourcePath = "assets/skills/$folder/SKILL.md"
                 )
             }.getOrNull()
+        }.also { cachedBuiltInSkills = it }
+    }
+
+    private fun loadBuiltInAssetPlugins(
+        context: Context,
+        overrides: Map<String, Boolean>
+    ): List<PluginSpec> {
+        val base = cachedRawBuiltInPlugins ?: run {
+            val folders = runCatching { context.assets.list("plugins")?.toList() ?: emptyList() }.getOrDefault(emptyList())
+            folders.mapNotNull { dirName ->
+                runCatching {
+                    val manifestRaw = context.assets.open("plugins/$dirName/plugin.json").bufferedReader().use { it.readText() }
+                    val manifest = json.parseToJsonElement(stripJsonComments(manifestRaw)).jsonObject
+                    val name = manifest["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: dirName
+                    val displayName = manifest["displayName"]?.jsonPrimitive?.contentOrNull ?: name
+                    val desc = manifest["description"]?.jsonPrimitive?.contentOrNull ?: ""
+                    val version = manifest["version"]?.jsonPrimitive?.contentOrNull ?: "1.0.0"
+                    val defaultDisabled = manifest["disabled"]?.jsonPrimitive?.booleanOrNull ?: false
+
+                    val skillFolders = runCatching {
+                        context.assets.list("plugins/$dirName/skills")?.toList() ?: emptyList()
+                    }.getOrDefault(emptyList())
+                    val skills = skillFolders.mapNotNull { skDir ->
+                        runCatching {
+                            val raw = context.assets.open("plugins/$dirName/skills/$skDir/SKILL.md").bufferedReader().use { it.readText() }
+                            val (fm, body) = splitFrontmatter(raw)
+                            val skName = fm["name"]?.takeIf { it.isNotBlank() } ?: skDir
+                            val skDesc = fm["description"] ?: "Plugin skill ($skName)"
+                            WorkspaceSkill(
+                                id = skDir,
+                                name = skName,
+                                description = skDesc,
+                                content = body.trim(),
+                                sourcePath = "assets/plugins/$dirName/skills/$skDir/SKILL.md",
+                                pluginId = dirName
+                            )
+                        }.getOrNull()
+                    }
+
+                    val ruleFiles = runCatching {
+                        context.assets.list("plugins/$dirName/rules")?.toList() ?: emptyList()
+                    }.getOrDefault(emptyList()).filter { it.endsWith(".md", true) }
+                    val rules = ruleFiles.mapNotNull { rf ->
+                        runCatching {
+                            val raw = context.assets.open("plugins/$dirName/rules/$rf").bufferedReader().use { it.readText() }
+                            val (_, body) = splitFrontmatter(raw)
+                            RuleSpec(
+                                name = "$name/$rf",
+                                content = body.trim(),
+                                sourcePath = "assets/plugins/$dirName/rules/$rf",
+                                pluginId = dirName
+                            )
+                        }.getOrNull()
+                    }
+
+                    val agentFiles = runCatching {
+                        context.assets.list("plugins/$dirName/agents")?.toList() ?: emptyList()
+                    }.getOrDefault(emptyList()).filter { it.endsWith(".md", true) }
+                    val agents = agentFiles.mapNotNull { af ->
+                        runCatching {
+                            val raw = context.assets.open("plugins/$dirName/agents/$af").bufferedReader().use { it.readText() }
+                            parseAgentMarkdown(raw, af.removeSuffix(".md"), "assets/plugins/$dirName/agents/$af", dirName)
+                        }.getOrNull()
+                    }
+
+                    val mcpServers = runCatching {
+                        val mcpRaw = context.assets.open("plugins/$dirName/mcp_config.json").bufferedReader().use { it.readText() }
+                        parsePluginMcpJson(mcpRaw, dirName)
+                    }.getOrDefault(emptyList())
+
+                    PluginSpec(
+                        id = dirName,
+                        name = name,
+                        displayName = displayName,
+                        description = desc,
+                        version = version,
+                        enabled = !defaultDisabled,
+                        isBuiltIn = true,
+                        sourcePath = "assets/plugins/$dirName",
+                        skills = skills,
+                        agents = agents,
+                        rules = rules,
+                        mcpServers = mcpServers
+                    )
+                }.getOrNull()
+            }.also { cachedRawBuiltInPlugins = it }
+        }
+
+        return base.map { pl ->
+            val enabled = overrides[pl.id] ?: overrides[pl.name] ?: pl.enabled
+            if (enabled == pl.enabled) pl else pl.copy(enabled = enabled)
+        }
+    }
+
+    private fun loadWorkspacePlugins(
+        root: File,
+        overrides: Map<String, Boolean>
+    ): List<PluginSpec> {
+        val seen = linkedMapOf<String, PluginSpec>()
+        for (relRoot in pluginDirs) {
+            val base = File(root, relRoot)
+            if (!base.isDirectory) continue
+            base.listFiles()?.filter { it.isDirectory }?.forEach { pluginDir ->
+                val manifestFile = File(pluginDir, "plugin.json")
+                if (!manifestFile.isFile) return@forEach
+                val manifest = runCatching {
+                    json.parseToJsonElement(stripJsonComments(manifestFile.readText())).jsonObject
+                }.getOrNull() ?: return@forEach
+                val dirName = pluginDir.name
+                val name = manifest["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: dirName
+                if (seen.containsKey(name.lowercase())) return@forEach
+                val displayName = manifest["displayName"]?.jsonPrimitive?.contentOrNull ?: name
+                val desc = manifest["description"]?.jsonPrimitive?.contentOrNull ?: ""
+                val version = manifest["version"]?.jsonPrimitive?.contentOrNull ?: "1.0.0"
+                val defaultDisabled = manifest["disabled"]?.jsonPrimitive?.booleanOrNull ?: false
+                val enabled = overrides[dirName] ?: overrides[name] ?: !defaultDisabled
+
+                val skillsDir = File(pluginDir, "skills")
+                val skills = if (skillsDir.isDirectory) {
+                    skillsDir.listFiles()?.filter { it.isDirectory }?.mapNotNull { sub ->
+                        val sf = File(sub, "SKILL.md")
+                        if (!sf.isFile) return@mapNotNull null
+                        val (fm, body) = splitFrontmatter(sf.readText())
+                        val skName = fm["name"]?.takeIf { it.isNotBlank() } ?: sub.name
+                        val skDesc = fm["description"] ?: "Plugin skill ($skName)"
+                        WorkspaceSkill(
+                            id = sub.name,
+                            name = skName,
+                            description = skDesc,
+                            content = body.trim(),
+                            sourcePath = sf.relativeTo(root).path.replace('\\', '/'),
+                            pluginId = dirName
+                        )
+                    }.orEmpty()
+                } else emptyList()
+
+                val rulesDir = File(pluginDir, "rules")
+                val rules = if (rulesDir.isDirectory) {
+                    rulesDir.listFiles()?.filter { it.isFile && it.extension.equals("md", true) }?.map { rf ->
+                        val (_, body) = splitFrontmatter(rf.readText())
+                        RuleSpec(
+                            name = "$name/${rf.name}",
+                            content = body.trim(),
+                            sourcePath = rf.relativeTo(root).path.replace('\\', '/'),
+                            pluginId = dirName
+                        )
+                    }.orEmpty()
+                } else emptyList()
+
+                val agentsDir = File(pluginDir, "agents")
+                val agents = if (agentsDir.isDirectory) {
+                    agentsDir.listFiles()?.filter { it.isFile && it.extension.equals("md", true) }?.map { af ->
+                        parseAgentMarkdown(
+                            raw = af.readText(),
+                            fallbackName = af.nameWithoutExtension,
+                            sourcePath = af.relativeTo(root).path.replace('\\', '/'),
+                            pluginId = dirName
+                        )
+                    }.orEmpty()
+                } else emptyList()
+
+                val mcpFile = File(pluginDir, "mcp_config.json")
+                val mcpServers = if (mcpFile.isFile) {
+                    runCatching { parsePluginMcpJson(mcpFile.readText(), dirName) }.getOrDefault(emptyList())
+                } else emptyList()
+
+                seen[name.lowercase()] = PluginSpec(
+                    id = dirName,
+                    name = name,
+                    displayName = displayName,
+                    description = desc,
+                    version = version,
+                    enabled = enabled,
+                    isBuiltIn = false,
+                    sourcePath = pluginDir.relativeTo(root).path.replace('\\', '/'),
+                    skills = skills,
+                    agents = agents,
+                    rules = rules,
+                    mcpServers = mcpServers
+                )
+            }
+        }
+        return seen.values.toList()
+    }
+
+    private fun loadWorkspaceRules(root: File): List<RuleSpec> {
+        val out = mutableListOf<RuleSpec>()
+        rootRuleFiles.forEach { rel ->
+            val f = File(root, rel)
+            if (f.isFile) {
+                val (_, body) = splitFrontmatter(f.readText())
+                if (body.isNotBlank()) {
+                    out += RuleSpec(name = rel, content = body.trim(), sourcePath = rel)
+                }
+            }
+        }
+        for (dirRel in ruleDirs) {
+            val dir = File(root, dirRel)
+            if (!dir.isDirectory) continue
+            dir.listFiles()
+                ?.filter { it.isFile && (it.extension.equals("md", true) || it.extension.equals("mdc", true) || it.extension.equals("txt", true)) }
+                ?.forEach { f ->
+                    val (_, body) = splitFrontmatter(f.readText())
+                    if (body.isNotBlank()) {
+                        val rel = f.relativeTo(root).path.replace('\\', '/')
+                        out += RuleSpec(name = f.nameWithoutExtension, content = body.trim(), sourcePath = rel)
+                    }
+                }
+        }
+        return out
+    }
+
+    private fun loadWorkspaceMcpServers(root: File): List<PluginMcpSpec> {
+        val out = mutableListOf<PluginMcpSpec>()
+        val candidates = listOf(
+            ".mcp.json",
+            ".vscode/mcp.json",
+            ".roo/mcp.json",
+            ".kilocode/mcp.json",
+            ".kobrix/mcp_config.json",
+            "opencode.json",
+            "opencode.jsonc"
+        )
+        for (rel in candidates) {
+            val f = File(root, rel)
+            if (!f.isFile) continue
+            runCatching {
+                val obj = json.parseToJsonElement(stripJsonComments(f.readText())).jsonObject
+                val serversObj = obj["mcpServers"]?.jsonObject ?: obj["servers"]?.jsonObject ?: obj["mcp"]?.jsonObject
+                serversObj?.entries?.forEach { (srvName, el) ->
+                    val srvObj = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
+                    val url = srvObj["url"]?.jsonPrimitive?.contentOrNull
+                        ?: srvObj["serverUrl"]?.jsonPrimitive?.contentOrNull
+                        ?: return@forEach
+                    out += PluginMcpSpec(serverName = srvName, url = url, pluginId = rel)
+                }
+            }
+        }
+        return out
+    }
+
+    fun readProjectMemory(root: File): String {
+        val f = File(root, ".kobrix/MEMORY.md")
+        return if (f.isFile) f.readText().trim() else ""
+    }
+
+    fun saveProjectMemory(root: File, entry: String, replace: Boolean = false): String {
+        val f = File(root, ".kobrix/MEMORY.md").apply { parentFile?.mkdirs() }
+        if (replace || !f.exists()) {
+            f.writeText(entry.trim() + "\n")
+        } else {
+            val cur = f.readText().trimEnd()
+            f.writeText("$cur\n\n${entry.trim()}\n")
+        }
+        return ".kobrix/MEMORY.md"
+    }
+
+    private fun loadWorkspaceAgents(root: File): List<AgentDefinition> {
+        val seen = linkedMapOf<String, AgentDefinition>()
+        for (dirRel in agentDirs) {
+            val dir = File(root, dirRel)
+            if (!dir.isDirectory) continue
+            dir.listFiles()?.filter { it.isFile && it.extension.equals("md", true) }?.forEach { f ->
+                val rel = f.relativeTo(root).path.replace('\\', '/')
+                val def = parseAgentMarkdown(f.readText(), f.nameWithoutExtension, rel, pluginId = null)
+                seen.putIfAbsent(def.name.lowercase(), def)
+            }
+        }
+        return seen.values.toList()
+    }
+
+    private fun parseAgentMarkdown(
+        raw: String,
+        fallbackName: String,
+        sourcePath: String,
+        pluginId: String?
+    ): AgentDefinition {
+        val (fm, body) = splitFrontmatter(raw)
+        val name = fm["name"]?.takeIf { it.isNotBlank() } ?: fallbackName
+        val desc = fm["description"]?.takeIf { it.isNotBlank() } ?: "Custom agent ($name)"
+        val tools = parseFrontmatterList(raw, "tools")
+        val readOnly = fm["readOnly"]?.equals("true", true) == true ||
+            (tools.isNotEmpty() && tools.none { it in setOf("write_file", "write_to_file", "edit_file", "replace_file_content", "run_shell", "run_command") })
+        return AgentDefinition(
+            name = name,
+            description = desc,
+            systemPrompt = body.trim(),
+            readOnly = readOnly,
+            tools = tools,
+            sourcePath = sourcePath,
+            pluginId = pluginId,
+            isBuiltIn = false
+        )
+    }
+
+    private fun parsePluginMcpJson(raw: String, pluginId: String): List<PluginMcpSpec> {
+        val obj = json.parseToJsonElement(stripJsonComments(raw)).jsonObject
+        val servers = obj["mcpServers"]?.jsonObject ?: return emptyList()
+        return servers.entries.mapNotNull { (srvName, el) ->
+            val srvObj = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+            val url = srvObj["url"]?.jsonPrimitive?.contentOrNull
+                ?: srvObj["serverUrl"]?.jsonPrimitive?.contentOrNull
+                ?: return@mapNotNull null
+            PluginMcpSpec(serverName = "${pluginId}_$srvName", url = url, pluginId = pluginId)
         }
     }
 
@@ -115,7 +586,7 @@ object OpenCodeWorkspaceLoader {
                     val desc = fm["description"] ?: "Workspace skill ($name)"
                     val rel = skillFile.relativeTo(root).path.replace('\\', '/')
                     seen.putIfAbsent(
-                        name,
+                        name.lowercase(),
                         WorkspaceSkill(id = sub.name, name = name, description = desc, content = body.trim(), sourcePath = rel)
                     )
                 }
@@ -210,6 +681,53 @@ object OpenCodeWorkspaceLoader {
         return file
     }
 
+    fun saveWorkspaceCommand(workspaceDir: File, rawName: String, description: String, promptBody: String): File {
+        val slug = rawName.trimStart('/').lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-').ifBlank { "custom-cmd" }
+        val dir = File(workspaceDir, ".kobrix/commands").apply { mkdirs() }
+        val file = File(dir, "$slug.md")
+        file.writeText(
+            """
+            ---
+            description: ${description.ifBlank { "Custom command /$slug" }}
+            agent: build
+            ---
+
+            ${promptBody.trim()}
+            """.trimIndent()
+        )
+        return file
+    }
+
+    private fun parseFrontmatterList(raw: String, key: String): List<String> {
+        val trimmed = raw.trimStart()
+        if (!trimmed.startsWith("---")) return emptyList()
+        val endIdx = trimmed.indexOf("\n---", startIndex = 3)
+        if (endIdx < 0) return emptyList()
+        val lines = trimmed.substring(3, endIdx).lines()
+        val out = mutableListOf<String>()
+        var inList = false
+        for (line in lines) {
+            val t = line.trim()
+            if (t.startsWith("$key:")) {
+                val inline = t.substringAfter(':').trim()
+                if (inline.startsWith("[") && inline.endsWith("]")) {
+                    inline.removeSurrounding("[", "]").split(',').map { it.trim().trim('"', '\'') }.filter { it.isNotBlank() }.forEach { out += it }
+                    return out
+                }
+                inList = true
+                continue
+            }
+            if (inList) {
+                if (t.startsWith("- ")) {
+                    out += t.removePrefix("- ").trim().trim('"', '\'')
+                } else if (t.isNotEmpty() && !line.startsWith(" ") && !line.startsWith("\t")) {
+                    break
+                }
+            }
+        }
+        return out
+    }
+
     private fun splitFrontmatter(raw: String): Pair<Map<String, String>, String> {
         val trimmed = raw.trimStart()
         if (!trimmed.startsWith("---")) return emptyMap<String, String>() to raw
@@ -218,13 +736,28 @@ object OpenCodeWorkspaceLoader {
         val yamlBlock = trimmed.substring(3, endIdx).trim()
         val body = trimmed.substring(endIdx + 4)
         val map = mutableMapOf<String, String>()
-        yamlBlock.lines().forEach { line ->
+        val lines = yamlBlock.lines()
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i]
             val idx = line.indexOf(':')
-            if (idx > 0) {
+            if (idx > 0 && !line.trimStart().startsWith("-")) {
                 val k = line.substring(0, idx).trim()
-                val v = line.substring(idx + 1).trim().trim('"', '\'')
-                map[k] = v
+                val v = line.substring(idx + 1).trim()
+                if (v == ">-" || v == "|" || v == ">") {
+                    val sb = StringBuilder()
+                    i++
+                    while (i < lines.size && (lines[i].startsWith("  ") || lines[i].startsWith("\t") || lines[i].isBlank())) {
+                        if (lines[i].isNotBlank()) sb.append(lines[i].trim()).append(' ')
+                        i++
+                    }
+                    map[k] = sb.toString().trim()
+                    continue
+                } else {
+                    map[k] = v.trim('"', '\'')
+                }
             }
+            i++
         }
         return map to body
     }

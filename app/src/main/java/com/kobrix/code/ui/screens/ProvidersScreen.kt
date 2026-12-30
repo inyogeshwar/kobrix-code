@@ -1,5 +1,8 @@
 package com.kobrix.code.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -49,9 +52,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,14 +79,25 @@ fun ProvidersScreen(
     onFetchModels: (String) -> Unit,
     onMoveFallbackPriority: (String, Int) -> Unit = { _, _ -> },
     onDeleteProvider: (String) -> Unit,
-    onActivateFromCatalog: (AiProviderSpec) -> Unit
+    onActivateFromCatalog: (AiProviderSpec) -> Unit,
+    onExportProviders: (Uri) -> Unit = {},
+    onShareProviders: () -> Unit = {},
+    onImportProviders: (Uri) -> Unit = {}
 ) {
     val p = LocalKobrixPalette.current
+    val clipboard = LocalClipboardManager.current
     var showAddDialog by remember { mutableStateOf(false) }
     var editingKeysFor by remember { mutableStateOf<ConfiguredProviderEntry?>(null) }
     var editingEndpointFor by remember { mutableStateOf<ConfiguredProviderEntry?>(null) }
     var showCatalogBrowser by remember { mutableStateOf(true) }
     var catalogQuery by remember { mutableStateOf("") }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) onExportProviders(uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportProviders(uri)
+    }
 
     KobrixAuraBackground {
         LazyColumn(
@@ -154,6 +169,29 @@ fun ProvidersScreen(
                         lineHeight = 19.sp,
                         color = p.textSecondary
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Backup your providers and keys to a file, or share them across devices.",
+                        fontSize = 12.sp,
+                        color = p.textMuted
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "Export" to { exportLauncher.launch("kobrix_providers.json") },
+                            "Share" to onShareProviders,
+                            "Import" to { importLauncher.launch(arrayOf("application/json", "*/*")) }
+                        ).forEach { (label, action) ->
+                            Surface(
+                                shape = CircleShape,
+                                color = p.cardBg,
+                                border = BorderStroke(1.dp, p.cardStroke),
+                                modifier = Modifier.clickable(onClick = action)
+                            ) {
+                                Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = p.textPrimary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -474,19 +512,40 @@ fun ProvidersScreen(
 
     editingKeysFor?.let { entry ->
         var keyDraft by remember(entry.id) { mutableStateOf(getApiKey(entry.id)) }
+        var showKey by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { editingKeysFor = null },
             containerColor = p.cardBg,
             title = { Text("${entry.name} API Key", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = keyDraft,
-                    onValueChange = { keyDraft = it },
-                    label = { Text("Encrypted Key") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("Encrypted Key") },
+                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(
+                            text = if (showKey) "Hide" else "Show",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = p.crimsonPrimary,
+                            modifier = Modifier.clickable { showKey = !showKey }
+                        )
+                        Text(
+                            text = "Paste",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = p.crimsonPrimary,
+                            modifier = Modifier.clickable {
+                                clipboard.getText()?.text?.let { keyDraft = it.trim() }
+                            }
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

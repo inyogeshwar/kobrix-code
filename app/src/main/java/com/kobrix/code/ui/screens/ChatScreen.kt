@@ -107,12 +107,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kobrix.code.core.model.AgentMode
+import com.kobrix.code.core.model.AgentStepItem
+import com.kobrix.code.core.model.AgentStepStatus
 import com.kobrix.code.core.model.ChatMessageUi
 import com.kobrix.code.core.model.ChatSessionSummary
 import com.kobrix.code.core.model.MascotState
 import com.kobrix.code.core.model.MessageRole
 import com.kobrix.code.core.model.PendingApproval
+import com.kobrix.code.core.model.PendingQuestion
 import com.kobrix.code.core.model.ReasoningEffort
+import com.kobrix.code.core.model.SubagentState
+import com.kobrix.code.core.model.SubagentStatus
+import com.kobrix.code.core.model.TokenUsage
 import com.kobrix.code.core.model.ToolExecutionItem
 import com.kobrix.code.core.model.ToolStatus
 import com.kobrix.code.engine.opencode.WorkspaceCommand
@@ -129,12 +135,16 @@ fun ChatScreen(
     session: ChatSessionSummary,
     messages: List<ChatMessageUi>,
     isBusy: Boolean,
+    activeFocus: String? = null,
+    agentSteps: List<AgentStepItem> = emptyList(),
+    subagents: List<SubagentState> = emptyList(),
     activeModelDisplayName: String,
     activeModelId: String,
     agentMode: AgentMode,
     reasoningEffort: ReasoningEffort,
     showMascot: Boolean = true,
     pendingApproval: PendingApproval?,
+    pendingQuestion: PendingQuestion? = null,
     customCommands: List<WorkspaceCommand>,
     onBackToChats: () -> Unit,
     onOpenFiles: () -> Unit,
@@ -146,6 +156,7 @@ fun ChatScreen(
     onSendPrompt: (String) -> Unit,
     onStop: () -> Unit,
     onApprove: (Boolean) -> Unit,
+    onAnswerQuestion: (String) -> Unit = {},
     onRevertDiff: (String, String) -> Unit,
     onOpenPreview: (String) -> Unit,
     onAttachUri: (Uri) -> String = { "" }
@@ -155,6 +166,7 @@ fun ChatScreen(
     var showPlusTools by remember { mutableStateOf(false) }
     var showStopConfirm by remember { mutableStateOf(false) }
     var inspectedTool by remember { mutableStateOf<ToolExecutionItem?>(null) }
+    var inspectedSubagent by remember { mutableStateOf<SubagentState?>(null) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -264,6 +276,16 @@ fun ChatScreen(
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = p.textPrimary.copy(alpha = 0.78f))
                 }
+            }
+
+            // Live Focus, Ordered Steps & Synchronized Subagents Strip
+            if (!activeFocus.isNullOrBlank() || agentSteps.isNotEmpty() || subagents.isNotEmpty()) {
+                AgentOrchestrationStrip(
+                    activeFocus = activeFocus,
+                    steps = agentSteps,
+                    subagents = subagents,
+                    onInspectSubagent = { inspectedSubagent = it }
+                )
             }
 
             // Chat Feed Area
@@ -418,6 +440,14 @@ fun ChatScreen(
                     approval = pendingApproval,
                     onApprove = { onApprove(true) },
                     onDeny = { onApprove(false) }
+                )
+            }
+
+            // Interactive Clarifying Question Card (ask_user)
+            if (pendingQuestion != null) {
+                ChatQuestionBanner(
+                    question = pendingQuestion,
+                    onAnswer = onAnswerQuestion
                 )
             }
 
@@ -648,8 +678,14 @@ fun ChatScreen(
                 Text(
                     text = when (te.toolName) {
                         "run_shell" -> "Terminal command"
-                        "read_file", "list_files" -> "Read files"
-                        "grep_search" -> "Find files"
+                        "read_file", "list_files", "find_files" -> "Read / find files"
+                        "grep_search" -> "Search files"
+                        "invoke_subagent", "wait_subagents", "send_message", "manage_subagents" -> "Subagent sync"
+                        "update_steps", "update_focus" -> "Progress tracker"
+                        "apply_patch" -> "Apply multi-file patch"
+                        "verify_workspace" -> "Workspace verification"
+                        "ask_user" -> "Clarifying question"
+                        "read_memory", "save_memory" -> "Project memory"
                         else -> te.toolName.replace('_', ' ').replaceFirstChar { it.uppercase() }
                     },
                     fontSize = 18.sp,
@@ -690,6 +726,156 @@ fun ChatScreen(
                             lineHeight = 16.sp,
                             color = Color(0xFFE5E7EB)
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    inspectedSubagent?.let { sa ->
+        AlertDialog(
+            onDismissRequest = { inspectedSubagent = null },
+            containerColor = p.cardBg,
+            title = {
+                Text("${sa.role} (${sa.typeName})", fontWeight = FontWeight.Bold, color = p.textPrimary)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "ID: ${sa.id} · Status: ${sa.status}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        color = p.crimsonPrimary
+                    )
+                    Text(
+                        text = sa.output.ifBlank { sa.summary },
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = p.textPrimary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inspectedSubagent = null }) {
+                    Text("Close", color = p.crimsonPrimary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AgentOrchestrationStrip(
+    activeFocus: String?,
+    steps: List<AgentStepItem>,
+    subagents: List<SubagentState>,
+    onInspectSubagent: (SubagentState) -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    var stepsExpanded by remember { mutableStateOf(false) }
+    val doneCount = steps.count { it.status == AgentStepStatus.DONE }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = p.cardBg,
+        border = BorderStroke(1.dp, p.cardStroke)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = steps.isNotEmpty()) { stepsExpanded = !stepsExpanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = activeFocus?.ifBlank { null } ?: "Steps ($doneCount/${steps.size})",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = p.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (steps.isNotEmpty()) {
+                    Surface(shape = CircleShape, color = p.emeraldSoft) {
+                        Text(
+                            text = "$doneCount/${steps.size}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.emeraldBadge,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        if (stepsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = p.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = stepsExpanded && steps.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    steps.forEach { st ->
+                        val color = when (st.status) {
+                            AgentStepStatus.DONE -> p.emeraldBadge
+                            AgentStepStatus.IN_PROGRESS -> p.crimsonPrimary
+                            AgentStepStatus.FAILED -> Color(0xFFDC2626)
+                            else -> p.textMuted
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(st.status.symbol, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = color, fontWeight = FontWeight.Bold)
+                            Text(st.title, fontSize = 12.sp, color = if (st.status == AgentStepStatus.DONE) p.textMuted else p.textPrimary)
+                        }
+                    }
+                }
+            }
+
+            if (subagents.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    subagents.forEach { sa ->
+                        val bg = when (sa.status) {
+                            SubagentStatus.RUNNING -> p.crimsonSoft
+                            SubagentStatus.DONE -> p.emeraldSoft
+                            SubagentStatus.ERROR, SubagentStatus.KILLED -> p.cardElevated
+                        }
+                        val fg = when (sa.status) {
+                            SubagentStatus.RUNNING -> p.crimsonPrimary
+                            SubagentStatus.DONE -> p.emeraldBadge
+                            SubagentStatus.ERROR, SubagentStatus.KILLED -> p.textMuted
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = bg,
+                            border = BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
+                            modifier = Modifier.clickable { onInspectSubagent(sa) }
+                        ) {
+                            Text(
+                                text = "${sa.role} · ${sa.status.name.lowercase()}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = fg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -742,12 +928,12 @@ private fun AssistantTimelineTurn(
             )
         }
 
-        // Clean Clozed Tool Cards (tap any card to inspect INPUT / OUTPUT bottom sheet)
+        // Clean Clozed Tool Cards (tap card to toggle inline INPUT / OUTPUT, or Full view button)
         msg.toolExecutions.forEach { te ->
             when (te.toolName) {
-                "load_skill" -> Box(modifier = Modifier.clickable { onInspectTool(te) }) { SkillTimelineCard(te) }
-                "run_shell" -> Box(modifier = Modifier.clickable { onInspectTool(te) }) { CommandTimelineCard(te) }
-                "read_file", "list_files", "grep_search" -> Box(modifier = Modifier.clickable { onInspectTool(te) }) { ReadingFilesTimelinePill(te) }
+                "load_skill" -> SkillTimelineCard(te)
+                "run_shell" -> CommandTimelineCard(te, onInspectFull = { onInspectTool(te) })
+                "read_file", "list_files", "find_files", "grep_search" -> ReadingFilesTimelinePill(te)
                 "browser" -> BrowserTimelineCard(te = te, onWatchLive = { onOpenPreview("") })
                 else -> GeneralToolTimelineCard(te, onRevertDiff, onOpenPreview)
             }
@@ -996,10 +1182,14 @@ private fun SkillTimelineCard(te: ToolExecutionItem) {
 }
 
 @Composable
-private fun CommandTimelineCard(te: ToolExecutionItem) {
+private fun CommandTimelineCard(
+    te: ToolExecutionItem,
+    onInspectFull: () -> Unit = {}
+) {
     val p = LocalKobrixPalette.current
     val running = te.status == ToolStatus.RUNNING
-    var expanded by remember(te.status) { mutableStateOf(running) }
+    val failed = te.status == ToolStatus.ERROR || te.status == ToolStatus.REJECTED
+    var expanded by remember(te.status) { mutableStateOf(running || failed) }
 
     val cmdText = remember(te.argumentsPreview) {
         te.argumentsPreview
@@ -1022,31 +1212,31 @@ private fun CommandTimelineCard(te: ToolExecutionItem) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(20.dp),
-        color = p.darkTerminalBg,
-        border = BorderStroke(1.dp, p.darkTerminalBorder)
+        shape = RoundedCornerShape(18.dp),
+        color = p.cardBg,
+        border = BorderStroke(1.dp, p.cardStroke)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = when {
-                        running -> p.crimsonPrimary.copy(alpha = 0.24f)
-                        te.status == ToolStatus.ERROR -> Color(0xFF7F1D1D)
-                        else -> p.emeraldBadge.copy(alpha = 0.22f)
+                        failed -> p.crimsonSoft
+                        running -> p.cardElevated
+                        else -> p.emeraldSoft
                     },
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.Terminal,
                             contentDescription = null,
                             tint = when {
-                                running -> p.crimsonBright
-                                te.status == ToolStatus.ERROR -> p.crimsonBright
+                                failed -> p.crimsonPrimary
+                                running -> p.textPrimary
                                 else -> p.emeraldBadge
                             },
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -1054,23 +1244,37 @@ private fun CommandTimelineCard(te: ToolExecutionItem) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (running) "Running command" else "Terminal command",
-                        color = Color.White,
+                        color = p.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
                     Text(
-                        text = te.outputPreview.trim().lineSequence().firstOrNull()?.take(60) ?: cmdText,
+                        text = cmdText,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.5.sp,
-                        color = Color(0xFF9CA3AF),
+                        color = p.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = when {
+                            running -> "Running..."
+                            failed -> "Failed"
+                            else -> "Completed"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = when {
+                            failed -> p.crimsonPrimary
+                            running -> p.textMuted
+                            else -> p.emeraldBadge
+                        }
+                    )
                 }
                 Icon(
-                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ChevronRight,
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
-                    tint = Color(0xFF9CA3AF),
+                    tint = p.textMuted,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1083,24 +1287,61 @@ private fun CommandTimelineCard(te: ToolExecutionItem) {
                         .fillMaxWidth()
                         .height(2.5.dp),
                     color = p.crimsonBright,
-                    trackColor = Color(0xFF2D3039)
+                    trackColor = p.cardStroke
                 )
             }
 
-            AnimatedVisibility(visible = expanded && te.outputPreview.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .horizontalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = "$ $cmdText\n${te.outputPreview}",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        color = Color(0xFFD1D5DB)
-                    )
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = p.cardElevated,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("INPUT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = te.argumentsPreview,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = p.textPrimary,
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (te.outputPreview.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = p.cardElevated,
+                            border = BorderStroke(1.dp, p.cardStroke),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("OUTPUT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted, modifier = Modifier.weight(1f))
+                                    Text(
+                                        "Full view",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = p.crimsonPrimary,
+                                        modifier = Modifier.clickable(onClick = onInspectFull)
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = te.outputPreview.take(900),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.5.sp,
+                                    color = if (failed) p.crimsonPrimary else p.textPrimary
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1110,7 +1351,8 @@ private fun CommandTimelineCard(te: ToolExecutionItem) {
 @Composable
 private fun ReadingFilesTimelinePill(te: ToolExecutionItem) {
     val p = LocalKobrixPalette.current
-    var expanded by remember { mutableStateOf(false) }
+    val failed = te.status == ToolStatus.ERROR || te.status == ToolStatus.REJECTED
+    var expanded by remember { mutableStateOf(failed) }
 
     val fileHint = remember(te.argumentsPreview, te.summary) {
         te.argumentsPreview
@@ -1118,7 +1360,6 @@ private fun ReadingFilesTimelinePill(te: ToolExecutionItem) {
             .removePrefix(":")
             .trim()
             .trim('"', '}', ' ')
-            .substringAfterLast('/')
             .ifBlank { te.summary }
     }
 
@@ -1133,21 +1374,26 @@ private fun ReadingFilesTimelinePill(te: ToolExecutionItem) {
         Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = CircleShape,
-                    color = p.emeraldSoft,
-                    modifier = Modifier.size(28.dp)
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (failed) p.crimsonSoft else p.emeraldSoft,
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = p.emeraldBadge, modifier = Modifier.size(15.dp))
+                        Icon(
+                            Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = if (failed) p.crimsonPrimary else p.emeraldBadge,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            te.status == ToolStatus.RUNNING && te.toolName == "list_files" -> "Listing files"
+                            te.status == ToolStatus.RUNNING && (te.toolName == "list_files" || te.toolName == "find_files") -> "Finding files"
                             te.status == ToolStatus.RUNNING -> "Reading files"
-                            te.toolName == "list_files" -> "Listed files"
+                            te.toolName == "grep_search" || te.toolName == "find_files" -> "Find files"
                             else -> "Read files"
                         },
                         fontSize = 14.sp,
@@ -1164,27 +1410,66 @@ private fun ReadingFilesTimelinePill(te: ToolExecutionItem) {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-                if (te.status == ToolStatus.SUCCESS) {
-                    Icon(Icons.Rounded.Check, contentDescription = "Done", tint = p.emeraldBadge, modifier = Modifier.size(17.dp))
-                } else {
-                    Icon(
-                        if (expanded) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = p.textMuted,
-                        modifier = Modifier.size(17.dp)
+                    Text(
+                        text = when {
+                            te.status == ToolStatus.RUNNING -> "Working..."
+                            failed -> "Failed"
+                            else -> "Completed"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (failed) p.crimsonPrimary else p.emeraldBadge
                     )
                 }
-            }
-            AnimatedVisibility(visible = expanded && te.outputPreview.isNotBlank()) {
-                Text(
-                    text = te.outputPreview.take(800),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                    color = p.textSecondary,
-                    modifier = Modifier.padding(top = 8.dp)
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = p.textMuted,
+                    modifier = Modifier.size(18.dp)
                 )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = p.cardElevated,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("INPUT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = te.argumentsPreview,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = p.textPrimary,
+                                maxLines = 5,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (te.outputPreview.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = p.cardElevated,
+                            border = BorderStroke(1.dp, p.cardStroke),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text("OUTPUT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = te.outputPreview.take(900),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.5.sp,
+                                    color = if (failed) p.crimsonPrimary else p.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1279,7 +1564,9 @@ private fun GeneralToolTimelineCard(
     onOpenPreview: (String) -> Unit
 ) {
     val p = LocalKobrixPalette.current
-    var expanded by remember { mutableStateOf(te.diff != null) }
+    val failed = te.status == ToolStatus.ERROR || te.status == ToolStatus.REJECTED
+    var expanded by remember { mutableStateOf(te.diff != null || failed) }
+    val isWriteOrEdit = te.toolName == "write_file" || te.toolName == "edit_file"
 
     Surface(
         modifier = Modifier
@@ -1289,29 +1576,58 @@ private fun GeneralToolTimelineCard(
         color = p.cardBg,
         border = BorderStroke(1.dp, p.cardStroke)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    when (te.status) {
-                        ToolStatus.SUCCESS -> Icons.Rounded.Check
-                        ToolStatus.ERROR, ToolStatus.REJECTED -> Icons.Rounded.ErrorOutline
-                        else -> Icons.Rounded.Code
-                    },
-                    contentDescription = null,
-                    tint = if (te.status == ToolStatus.ERROR) p.crimsonBright else p.emeraldBadge,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = te.summary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = p.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (failed) p.crimsonSoft else p.emeraldSoft,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            when {
+                                failed -> Icons.Rounded.ErrorOutline
+                                isWriteOrEdit -> Icons.Rounded.Code
+                                te.status == ToolStatus.SUCCESS -> Icons.Rounded.Check
+                                else -> Icons.Rounded.Code
+                            },
+                            contentDescription = null,
+                            tint = if (failed) p.crimsonPrimary else p.emeraldBadge,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when (te.toolName) {
+                            "write_file" -> "Write file"
+                            "edit_file" -> "Edit file"
+                            else -> te.toolName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.textPrimary
+                    )
+                    Text(
+                        text = te.diff?.filePath ?: te.summary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        color = p.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            te.status == ToolStatus.RUNNING -> "Working..."
+                            failed -> "Failed"
+                            else -> "Completed"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (failed) p.crimsonPrimary else p.emeraldBadge
+                    )
+                }
                 te.diff?.let { diff ->
                     Text(
                         text = "+${diff.addedLines}/-${diff.removedLines}",
@@ -1319,11 +1635,35 @@ private fun GeneralToolTimelineCard(
                         fontSize = 11.sp,
                         color = p.emeraldBadge
                     )
+                    Spacer(Modifier.width(6.dp))
                 }
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = p.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 8.dp)) {
+                Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = p.cardElevated,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text("INPUT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = te.argumentsPreview.take(400),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = p.textPrimary
+                            )
+                        }
+                    }
                     te.diff?.let { diff ->
                         diff.previewLines.forEach { line ->
                             val lineColor = when {
@@ -1349,12 +1689,27 @@ private fun GeneralToolTimelineCard(
                                 }
                             }
                         }
-                    } ?: Text(
-                        text = te.outputPreview.take(600),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = p.textSecondary
-                    )
+                    } ?: run {
+                        if (te.outputPreview.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = p.cardElevated,
+                                border = BorderStroke(1.dp, p.cardStroke),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("OUTPUT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = p.textMuted)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = te.outputPreview.take(700),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        color = if (failed) p.crimsonPrimary else p.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1395,6 +1750,86 @@ private fun ChatApprovalBanner(
                     colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
                 ) {
                     Text("Allow", color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatQuestionBanner(
+    question: PendingQuestion,
+    onAnswer: (String) -> Unit
+) {
+    val p = LocalKobrixPalette.current
+    var customReply by remember(question.id) { mutableStateOf("") }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = p.cardBg,
+        border = BorderStroke(1.dp, p.crimsonPrimary)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Agent Question", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.textPrimary)
+            }
+            Text(question.question, fontSize = 13.5.sp, color = p.textPrimary)
+            if (question.options.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    question.options.forEach { opt ->
+                        Surface(
+                            shape = CircleShape,
+                            color = p.crimsonSoft,
+                            border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.45f)),
+                            modifier = Modifier.clickable { onAnswer(opt) }
+                        ) {
+                            Text(
+                                text = opt,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.crimsonPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = p.cardElevated,
+                    border = BorderStroke(1.dp, p.cardStroke)
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        if (customReply.isEmpty()) {
+                            Text("Type custom answer…", fontSize = 13.sp, color = p.textMuted)
+                        }
+                        BasicTextField(
+                            value = customReply,
+                            onValueChange = { customReply = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = p.textPrimary, fontSize = 13.sp),
+                            cursorBrush = SolidColor(p.crimsonPrimary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Button(
+                    onClick = { if (customReply.isNotBlank()) onAnswer(customReply.trim()) },
+                    enabled = customReply.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                ) {
+                    Text("Send", color = Color.White, fontSize = 12.5.sp)
                 }
             }
         }

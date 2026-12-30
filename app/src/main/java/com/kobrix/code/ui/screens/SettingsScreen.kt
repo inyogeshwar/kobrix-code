@@ -1,5 +1,10 @@
 package com.kobrix.code.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,8 +25,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -28,7 +36,9 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
@@ -62,12 +72,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
 import com.kobrix.code.core.model.AccentPreset
+import com.kobrix.code.engine.core.PermissionRule
 import com.kobrix.code.core.model.McpServerConfig
 import com.kobrix.code.core.model.ToolchainItem
 import com.kobrix.code.engine.ExecutionTarget
@@ -94,6 +107,7 @@ fun SettingsScreen(
     showMascot: Boolean,
     autoApproveSafe: Boolean,
     doneVoiceEnabled: Boolean = true,
+    permissionRules: List<PermissionRule> = emptyList(),
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     connectorPresets: List<McpServerConfig> = emptyList(),
@@ -113,18 +127,25 @@ fun SettingsScreen(
     onToggleShowMascot: (Boolean) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
     onToggleDoneVoice: (Boolean) -> Unit = {},
+    onTestVoice: () -> Unit = {},
+    onAddPermissionRule: (tool: String, action: String, pattern: String) -> Unit = { _, _, _ -> },
+    onRemovePermissionRule: (Int) -> Unit = {},
     onSelectExecutionTarget: (ExecutionTarget) -> Unit,
     onInstallToolchain: (String) -> Unit,
+    onInstallLinuxPackage: (mode: String, value: String) -> Unit = { _, _ -> },
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (name: String, desc: String, body: String) -> Unit,
+    onSaveCustomCommand: (name: String, desc: String, prompt: String) -> Unit = { _, _, _ -> },
     onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     onToggleMcp: (String) -> Unit,
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
+    onAddMcpWithAuth: (String, String, String, String) -> Unit = { n, u, d, _ -> onAddMcp(n, u, d) },
     onAddConnectorPreset: (McpServerConfig) -> Unit = {},
     onConnectSsh: (SshProfile) -> Unit,
     onSaveSshHost: (SshProfile) -> Unit = {},
+    onQuickImportSsh: (String) -> Int = { 0 },
     onTestSshHost: (SshProfile) -> Unit = {},
     onDuplicateSshHost: (SshProfile) -> Unit = {},
     onDeleteSshHost: (String) -> Unit = {},
@@ -287,6 +308,7 @@ fun SettingsScreen(
                 showMascot = showMascot,
                 autoApproveSafe = autoApproveSafe,
                 doneVoiceEnabled = doneVoiceEnabled,
+                permissionRules = permissionRules,
                 toolchains = toolchains,
                 mcpServers = mcpServers,
                 connectorPresets = connectorPresets,
@@ -302,11 +324,16 @@ fun SettingsScreen(
                 onToggleShowMascot = onToggleShowMascot,
                 onToggleAutoApprove = onToggleAutoApprove,
                 onToggleDoneVoice = onToggleDoneVoice,
+                onTestVoice = onTestVoice,
+                onAddPermissionRule = onAddPermissionRule,
+                onRemovePermissionRule = onRemovePermissionRule,
                 onSelectExecutionTarget = onSelectExecutionTarget,
                 onInstallToolchain = onInstallToolchain,
+                onInstallLinuxPackage = onInstallLinuxPackage,
                 onRecheckToolchains = onRecheckToolchains,
                 onCreateStarterSkills = onCreateStarterSkills,
                 onSaveCustomSkill = onSaveCustomSkill,
+                onSaveCustomCommand = onSaveCustomCommand,
                 onTogglePlugin = onTogglePlugin,
                 onOpenShell = {
                     activeTopic = SettingsDetailTopic.NONE
@@ -315,9 +342,11 @@ fun SettingsScreen(
                 onToggleMcp = onToggleMcp,
                 onTestMcp = onTestMcp,
                 onAddMcp = onAddMcp,
+                onAddMcpWithAuth = onAddMcpWithAuth,
                 onAddConnectorPreset = onAddConnectorPreset,
                 onConnectSsh = onConnectSsh,
                 onSaveSshHost = onSaveSshHost,
+                onQuickImportSsh = onQuickImportSsh,
                 onTestSshHost = onTestSshHost,
                 onDuplicateSshHost = onDuplicateSshHost,
                 onDeleteSshHost = onDeleteSshHost,
@@ -385,6 +414,7 @@ private fun SettingsTopicSheetContent(
     showMascot: Boolean,
     autoApproveSafe: Boolean,
     doneVoiceEnabled: Boolean,
+    permissionRules: List<PermissionRule>,
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     connectorPresets: List<McpServerConfig>,
@@ -400,27 +430,40 @@ private fun SettingsTopicSheetContent(
     onToggleShowMascot: (Boolean) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
     onToggleDoneVoice: (Boolean) -> Unit,
+    onTestVoice: () -> Unit,
+    onAddPermissionRule: (String, String, String) -> Unit,
+    onRemovePermissionRule: (Int) -> Unit,
     onSelectExecutionTarget: (ExecutionTarget) -> Unit,
     onInstallToolchain: (String) -> Unit,
+    onInstallLinuxPackage: (String, String) -> Unit,
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (String, String, String) -> Unit,
+    onSaveCustomCommand: (String, String, String) -> Unit,
     onTogglePlugin: (String, Boolean) -> Unit,
     onOpenShell: () -> Unit,
     onToggleMcp: (String) -> Unit,
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
+    onAddMcpWithAuth: (String, String, String, String) -> Unit,
     onAddConnectorPreset: (McpServerConfig) -> Unit,
     onConnectSsh: (SshProfile) -> Unit,
     onSaveSshHost: (SshProfile) -> Unit,
+    onQuickImportSsh: (String) -> Int,
     onTestSshHost: (SshProfile) -> Unit,
     onDuplicateSshHost: (SshProfile) -> Unit,
     onDeleteSshHost: (String) -> Unit,
     onDisconnectSsh: () -> Unit
 ) {
     val p = LocalKobrixPalette.current
+    val context = LocalContext.current
     var showAddMcp by remember { mutableStateOf(false) }
     var showAddSkill by remember { mutableStateOf(false) }
+    var showAddCommand by remember { mutableStateOf(false) }
+    var showAddPermRule by remember { mutableStateOf(false) }
+    var showAddLinuxTool by remember { mutableStateOf(false) }
+    var showQuickImportSsh by remember { mutableStateOf(false) }
+    var sshSortAZ by remember { mutableStateOf(false) }
     var viewingSkill by remember { mutableStateOf<WorkspaceSkill?>(null) }
     var sshQuery by remember { mutableStateOf("") }
     var editingHost by remember { mutableStateOf<SshProfile?>(null) }
@@ -436,39 +479,112 @@ private fun SettingsTopicSheetContent(
         when (topic) {
             SettingsDetailTopic.PERMISSIONS -> {
                 Text("Permissions & background", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Dark Studio Theme", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                Text("Switch between signature Rose Light and Dark OLED", fontSize = 12.sp, color = p.textMuted)
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Auto-approve safe permissions", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Skip prompts for safe reads & non-destructive commands", fontSize = 12.sp, color = p.textMuted)
+                                }
+                                Switch(checked = autoApproveSafe, onCheckedChange = onToggleAutoApprove)
                             }
-                            Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
+                            HorizontalDivider(color = p.dividerHairline)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Dark Studio Theme", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Switch between Rose Light and Dark OLED", fontSize = 12.sp, color = p.textMuted)
+                                }
+                                Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
+                            }
                         }
-                        HorizontalDivider(color = p.dividerHairline)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto-approve safe reads", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                Text("Skip prompts for file listing & read_file calls", fontSize = 12.sp, color = p.textMuted)
+                    }
+
+                    // Permission Rules (matches Clozed 7002-7004)
+                    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("PERMISSION RULES", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = p.crimsonPrimary)
+                            Text(
+                                "Allow, ask, or deny by tool or command pattern (* wildcard supported).",
+                                fontSize = 12.sp,
+                                color = p.textMuted
+                            )
+                            if (permissionRules.isEmpty()) {
+                                Text("No custom rules yet.", fontSize = 12.5.sp, color = p.textSecondary)
+                            } else {
+                                permissionRules.forEachIndexed { idx, r ->
+                                    Surface(shape = RoundedCornerShape(12.dp), color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {
+                                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("${r.tool} · ${r.action.uppercase()}", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = p.crimsonPrimary)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(r.pattern, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = p.textPrimary, modifier = Modifier.weight(1f))
+                                            IconButton(onClick = { onRemovePermissionRule(idx) }, modifier = Modifier.size(28.dp)) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = p.textMuted, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            Switch(checked = autoApproveSafe, onCheckedChange = onToggleAutoApprove)
+                            Surface(
+                                shape = CircleShape,
+                                color = p.crimsonSoft,
+                                modifier = Modifier.fillMaxWidth().clickable { showAddPermRule = true }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text("+ Add rule", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.crimsonPrimary)
+                                }
+                            }
                         }
-                        HorizontalDivider(color = p.dividerHairline)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Task Completion Voice (TTS)", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                Text("Speak alert when autonomous coding run finishes", fontSize = 12.sp, color = p.textMuted)
+                    }
+
+                    // Background Work & Voice (matches Clozed 7005-7007)
+                    val notifAllowed = remember { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+                    val storageAllowed = remember {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
+                    }
+                    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("BACKGROUND WORK & VOICE", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = p.crimsonPrimary)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Notifications", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Keeps agent foreground service alive", fontSize = 12.sp, color = p.textMuted)
+                                }
+                                Text(if (notifAllowed) "✓ Allowed" else "Check", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (notifAllowed) p.emeraldBadge else p.crimsonPrimary)
                             }
-                            Switch(checked = doneVoiceEnabled, onCheckedChange = onToggleDoneVoice)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("All files access", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Allows editing projects in /sdcard", fontSize = 12.sp, color = p.textMuted)
+                                }
+                                Text(if (storageAllowed) "✓ Allowed" else "Restricted", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (storageAllowed) p.emeraldBadge else p.crimsonPrimary)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open app settings", color = p.crimsonPrimary, fontSize = 13.sp)
+                            }
+                            HorizontalDivider(color = p.dividerHairline)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Voice message when a task is done", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Speaks \"Your task is completed, sir.\"", fontSize = 12.sp, color = p.textMuted)
+                                }
+                                Switch(checked = doneVoiceEnabled, onCheckedChange = onToggleDoneVoice)
+                            }
+                            TextButton(onClick = onTestVoice) {
+                                Text("Test voice", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -477,14 +593,18 @@ private fun SettingsTopicSheetContent(
             SettingsDetailTopic.SKILLS_MCP -> {
                 var sectionTab by remember { mutableStateOf("plugins") }
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Plugins, skills & MCP", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    Text("Plugins, skills & MCP", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showAddCommand = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                        Text("Cmd", color = p.crimsonPrimary, fontSize = 12.sp)
+                    }
                     TextButton(onClick = { showAddSkill = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
-                        Text("Skill", color = p.crimsonPrimary)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                        Text("Skill", color = p.crimsonPrimary, fontSize = 12.sp)
                     }
                     TextButton(onClick = { showAddMcp = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
-                        Text("MCP", color = p.crimsonPrimary)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                        Text("MCP", color = p.crimsonPrimary, fontSize = 12.sp)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -702,7 +822,20 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.LINUX_TOOLS -> {
-                Text("Linux terminal & tools", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Linux terminal & tools", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    Surface(
+                        shape = CircleShape,
+                        color = p.crimsonSoft,
+                        modifier = Modifier.clickable { showAddLinuxTool = true }
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add Tool / Skill", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.crimsonPrimary)
+                        }
+                    }
+                }
                 toolchains.filter { it.id == "ubuntu-proot" }.forEach { tc ->
                     ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
                 }
@@ -797,32 +930,55 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.SSH_MANAGER -> {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Remote servers (SSH)", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Remote servers (SSH)", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    Surface(
+                        shape = CircleShape,
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        modifier = Modifier.clickable { showQuickImportSsh = true }
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Import", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.crimsonPrimary)
+                        }
+                    }
                     Button(
                         onClick = { editingHost = SshProfile(id = "") },
                         colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add", color = Color.White, fontSize = 12.5.sp)
+                        Text("Add", color = Color.White, fontSize = 12.sp)
                     }
                 }
-                OutlinedTextField(
-                    value = sshQuery,
-                    onValueChange = { sshQuery = it },
-                    placeholder = { Text("Search hosts") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = sshQuery,
+                        onValueChange = { sshQuery = it },
+                        placeholder = { Text("Search hosts") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (sshSortAZ) p.crimsonSoft else p.cardBg,
+                        border = BorderStroke(1.dp, if (sshSortAZ) p.crimsonPrimary else p.cardStroke),
+                        modifier = Modifier.clickable { sshSortAZ = !sshSortAZ }
+                    ) {
+                        Text("A-Z", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (sshSortAZ) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
+                    }
+                }
                 Text(sshStatus, fontSize = 12.sp, color = if (sshConnected) p.emeraldBadge else p.crimsonPrimary)
-                val filteredHosts = remember(sshProfiles, sshQuery) {
+                val filteredHosts = remember(sshProfiles, sshQuery, sshSortAZ) {
                     val q = sshQuery.trim().lowercase()
-                    if (q.isEmpty()) sshProfiles else sshProfiles.filter {
+                    val base = if (q.isEmpty()) sshProfiles else sshProfiles.filter {
                         it.label.lowercase().contains(q) || it.host.lowercase().contains(q) || it.group.lowercase().contains(q)
                     }
+                    if (sshSortAZ) base.sortedBy { it.label.ifBlank { it.host }.lowercase() } else base
                 }
                 if (filteredHosts.isEmpty()) {
                     Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke), modifier = Modifier.fillMaxWidth()) {
@@ -942,7 +1098,7 @@ private fun SettingsTopicSheetContent(
                 Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kobrix Code · v1.3.1", fontWeight = FontWeight.Bold, color = p.textPrimary)
+                        Text("Kobrix Code · v1.4.0", fontWeight = FontWeight.Bold, color = p.textPrimary)
                         Text("AI coding agent and game creator that runs on your phone.", fontSize = 12.5.sp, color = p.textSecondary)
                         Text("Workspace ($activeWorkspace): $activeWorkspacePath", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
                         HorizontalDivider(color = p.dividerHairline)
@@ -968,6 +1124,7 @@ private fun SettingsTopicSheetContent(
     if (showAddMcp) {
         var name by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("http://127.0.0.1:4096/mcp") }
+        var auth by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddMcp = false },
             containerColor = p.cardBg,
@@ -976,11 +1133,12 @@ private fun SettingsTopicSheetContent(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("HTTP Endpoint URL") }, singleLine = true)
+                    OutlinedTextField(value = auth, onValueChange = { auth = it }, label = { Text("Authorization Header (optional, e.g. Bearer ...)") }, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (name.isNotBlank() && url.isNotBlank()) onAddMcp(name, url, "Custom HTTP MCP")
+                    if (name.isNotBlank() && url.isNotBlank()) onAddMcpWithAuth(name, url, "Custom HTTP MCP", auth)
                     showAddMcp = false
                 }) { Text("Save", color = p.crimsonPrimary) }
             },
@@ -1010,6 +1168,221 @@ private fun SettingsTopicSheetContent(
                 }) { Text("Create", color = p.crimsonPrimary) }
             },
             dismissButton = { TextButton(onClick = { showAddSkill = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showAddCommand) {
+        var name by remember { mutableStateOf("") }
+        var desc by remember { mutableStateOf("") }
+        var prompt by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddCommand = false },
+            containerColor = p.cardBg,
+            title = { Text("Custom command", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (without /)") }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") }, singleLine = true)
+                    OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("Prompt") }, minLines = 3, maxLines = 6)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank() && prompt.isNotBlank()) onSaveCustomCommand(name, desc, prompt)
+                    showAddCommand = false
+                }) { Text("Save", color = p.crimsonPrimary) }
+            },
+            dismissButton = { TextButton(onClick = { showAddCommand = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showAddPermRule) {
+        var tool by remember { mutableStateOf("shell") }
+        var pattern by remember { mutableStateOf("") }
+        var action by remember { mutableStateOf("deny") }
+        AlertDialog(
+            onDismissRequest = { showAddPermRule = false },
+            containerColor = p.cardBg,
+            title = { Text("Permission rule", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("shell", "edit", "read", "webfetch", "mcp").forEach { t ->
+                            val sel = tool == t
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.clickable { tool = t }
+                            ) {
+                                Text(t, fontSize = 11.sp, color = if (sel) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                            }
+                        }
+                    }
+                    OutlinedTextField(value = pattern, onValueChange = { pattern = it }, label = { Text("Pattern (e.g. rm -rf *)") }, singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("allow", "ask", "deny").forEach { a ->
+                            val sel = action == a
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.weight(1f).clickable { action = a }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (sel) "✓ $a" else a, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (sel) p.crimsonPrimary else p.textPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pattern.isNotBlank()) onAddPermissionRule(tool, action, pattern)
+                    showAddPermRule = false
+                }) { Text("Add", color = p.crimsonPrimary) }
+            },
+            dismissButton = { TextButton(onClick = { showAddPermRule = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showAddLinuxTool) {
+        var toolTab by remember { mutableStateOf("popular") }
+        var repoInput by remember { mutableStateOf("") }
+        var pkgKind by remember { mutableStateOf("apt") }
+        var pkgInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddLinuxTool = false },
+            containerColor = p.cardBg,
+            title = { Text("Download Tool or Skill", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("popular" to "1-Click", "github" to "GitHub Repo", "pkg" to "Package").forEach { (k, label) ->
+                            val sel = toolTab == k
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.weight(1f).clickable { toolTab = k }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                    Text(label, fontSize = 11.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) p.crimsonPrimary else p.textPrimary)
+                                }
+                            }
+                        }
+                    }
+                    when (toolTab) {
+                        "popular" -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    Triple("craft-anything", "craft-anything", "320+ reverse/rebuild tools") to { onInstallToolchain("craft-anything") },
+                                    Triple("node24", "node@24 LTS", "Node 24 ARM64 + npm") to { onInstallLinuxPackage("popular", "node24") },
+                                    Triple("gh-git", "Git & GitHub CLI", "Version control & gh CLI") to { onInstallLinuxPackage("popular", "gh-git") },
+                                    Triple("ffmpeg", "FFmpeg", "Audio & video converter") to { onInstallLinuxPackage("popular", "ffmpeg") },
+                                    Triple("imagemagick", "ImageMagick", "Resize, crop & convert images") to { onInstallLinuxPackage("popular", "imagemagick") }
+                                ).forEach { (info, act) ->
+                                    Surface(shape = RoundedCornerShape(14.dp), color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {
+                                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(info.second, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = p.textPrimary)
+                                                Text(info.third, fontSize = 11.5.sp, color = p.textMuted)
+                                            }
+                                            TextButton(onClick = { act(); showAddLinuxTool = false }) {
+                                                Text("Install", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "github" -> {
+                            OutlinedTextField(
+                                value = repoInput,
+                                onValueChange = { repoInput = it },
+                                label = { Text("GitHub repo (owner/repo or URL)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    if (repoInput.isNotBlank()) onInstallLinuxPackage("github", repoInput)
+                                    showAddLinuxTool = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                            ) { Text("Clone into /opt/tools", color = Color.White) }
+                        }
+                        else -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("apt" to "Linux (apt)", "pip" to "Python (pip)", "npm" to "Node (npm)").forEach { (k, l) ->
+                                    val sel = pkgKind == k
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (sel) p.crimsonSoft else p.cardElevated,
+                                        border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                        modifier = Modifier.weight(1f).clickable { pkgKind = k }
+                                    ) {
+                                        Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                            Text(l, fontSize = 10.5.sp, color = if (sel) p.crimsonPrimary else p.textPrimary)
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = pkgInput,
+                                onValueChange = { pkgInput = it },
+                                label = { Text("Package name(s)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(
+                                onClick = {
+                                    if (pkgInput.isNotBlank()) onInstallLinuxPackage(pkgKind, pkgInput)
+                                    showAddLinuxTool = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                            ) { Text("Install Package", color = Color.White) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showAddLinuxTool = false }) { Text("Close") } }
+        )
+    }
+
+    if (showQuickImportSsh) {
+        var pasteText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showQuickImportSsh = false },
+            containerColor = p.cardBg,
+            title = { Text("Quick import SSH", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste ssh commands (ssh -p 2222 root@1.2.3.4) or user@host:port lines.",
+                        fontSize = 12.sp,
+                        color = p.textMuted
+                    )
+                    OutlinedTextField(
+                        value = pasteText,
+                        onValueChange = { pasteText = it },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pasteText.isNotBlank()) onQuickImportSsh(pasteText)
+                    showQuickImportSsh = false
+                }) { Text("Import", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { showQuickImportSsh = false }) { Text("Cancel") } }
         )
     }
 

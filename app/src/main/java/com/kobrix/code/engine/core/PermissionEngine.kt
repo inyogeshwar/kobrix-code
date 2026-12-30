@@ -1,6 +1,7 @@
 package com.kobrix.code.engine.core
 
 import com.kobrix.code.core.model.AgentMode
+import kotlinx.serialization.Serializable
 
 /**
  * Ported from AgentMT core (`PermissionEngine.kt`):
@@ -9,6 +10,7 @@ import com.kobrix.code.core.model.AgentMode
  */
 enum class PermissionDecision { ALLOW, ASK, DENY }
 
+@Serializable
 data class PermissionRule(
     val tool: String = "*",
     val action: String = "ask",
@@ -17,6 +19,31 @@ data class PermissionRule(
 
 object PermissionEngine {
     const val EXACT_PREFIX = "exact:"
+
+    fun decideTool(
+        toolName: String,
+        target: String,
+        autoApproveAll: Boolean,
+        customRules: List<PermissionRule> = emptyList()
+    ): PermissionDecision {
+        for (rule in customRules.asReversed()) {
+            val matchesTool = rule.tool == "*" ||
+                rule.tool.equals(toolName, true) ||
+                (rule.tool.equals("edit", true) && toolName in listOf("write_file", "edit_file")) ||
+                (rule.tool.equals("read", true) && toolName in listOf("read_file", "list_files", "find_files", "grep_search")) ||
+                (rule.tool.equals("webfetch", true) && toolName == "web_fetch") ||
+                (rule.tool.equals("mcp", true) && toolName == "mcp_call")
+            if (!matchesTool) continue
+            if (matchesWildcard(rule.pattern, target)) {
+                return when (rule.action.lowercase()) {
+                    "deny" -> PermissionDecision.DENY
+                    "allow" -> PermissionDecision.ALLOW
+                    else -> PermissionDecision.ASK
+                }
+            }
+        }
+        return if (autoApproveAll) PermissionDecision.ALLOW else PermissionDecision.ASK
+    }
 
     fun decideShell(
         command: String,

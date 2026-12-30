@@ -51,6 +51,9 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val activeSession by vm.activeSession.collectAsState()
     val messages by vm.messages.collectAsState()
     val isBusy by vm.isBusy.collectAsState()
+    val activeFocus by vm.activeFocus.collectAsState()
+    val agentSteps by vm.agentSteps.collectAsState()
+    val subagents by vm.subagents.collectAsState()
     val agentMode by vm.agentMode.collectAsState()
     val reasoningEffort by vm.reasoningEffort.collectAsState()
     val darkTheme by vm.darkTheme.collectAsState()
@@ -64,9 +67,11 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val openCodeSummary by vm.openCodeSummary.collectAsState()
     val sshProfile by vm.sshProfile.collectAsState()
     val sshProfiles by vm.sshProfiles.collectAsState()
+    val permissionRules by vm.permissionRules.collectAsState()
     val sshConnected by vm.sshConnected.collectAsState()
     val sshStatus by vm.sshStatus.collectAsState()
     val pendingApproval by vm.pendingApproval.collectAsState()
+    val pendingQuestion by vm.pendingQuestion.collectAsState()
     val providers by vm.providers.collectAsState()
     val configuredProviders by vm.configuredProviders.collectAsState()
     val fetchStatusByProvider by vm.fetchStatusByProvider.collectAsState()
@@ -139,12 +144,16 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         session = activeSession,
                         messages = messages,
                         isBusy = isBusy,
+                        activeFocus = activeFocus,
+                        agentSteps = agentSteps,
+                        subagents = subagents,
                         activeModelDisplayName = activeModelName,
                         activeModelId = selectedModelId,
                         agentMode = agentMode,
                         reasoningEffort = reasoningEffort,
                         showMascot = showMascot,
                         pendingApproval = pendingApproval,
+                        pendingQuestion = pendingQuestion,
                         customCommands = openCodeSummary.commands,
                         onBackToChats = { vm.navigateBack() },
                         onOpenFiles = { vm.navigateTo(KobrixDestination.FILES) },
@@ -156,6 +165,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onSendPrompt = { vm.sendPrompt(it) },
                         onStop = { vm.stopAgent() },
                         onApprove = { vm.resolveApproval(it) },
+                        onAnswerQuestion = { vm.resolveQuestion(it) },
                         onRevertDiff = { execId, path -> vm.revertDiff(execId, path) },
                         onOpenPreview = { vm.openPreview(it) },
                         onAttachUri = { uri -> vm.importUriToWorkspace(uri) }
@@ -174,8 +184,10 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         showMascot = showMascot,
                         autoApproveSafe = autoApproveSafe,
                         doneVoiceEnabled = doneVoiceEnabled,
+                        permissionRules = permissionRules,
                         toolchains = toolchains,
                         mcpServers = mcpServers,
+                        connectorPresets = vm.connectorPresets(),
                         openCodeSummary = openCodeSummary,
                         sshProfile = sshProfile,
                         sshProfiles = sshProfiles,
@@ -192,16 +204,25 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onToggleShowMascot = { vm.setShowMascot(it) },
                         onToggleAutoApprove = { vm.setAutoApproveSafe(it) },
                         onToggleDoneVoice = { vm.setDoneVoiceEnabled(it) },
+                        onTestVoice = { vm.testVoiceAlert() },
+                        onAddPermissionRule = { t, a, pat -> vm.addPermissionRule(t, a, pat) },
+                        onRemovePermissionRule = { vm.removePermissionRule(it) },
                         onSelectExecutionTarget = { vm.setExecutionTarget(it) },
                         onInstallToolchain = { vm.triggerToolchainInstall(it) },
+                        onInstallLinuxPackage = { m, v -> vm.installLinuxToolOrPackage(m, v) },
                         onRecheckToolchains = { vm.recheckToolchains() },
                         onCreateStarterSkills = { vm.createStarterSkillsAndCommands() },
                         onSaveCustomSkill = { n, d, b -> vm.saveCustomSkill(n, d, b) },
+                        onSaveCustomCommand = { n, d, pr -> vm.saveCustomCommand(n, d, pr) },
+                        onTogglePlugin = { pid, en -> vm.togglePlugin(pid, en) },
                         onToggleMcp = { vm.toggleMcpServer(it) },
                         onTestMcp = { vm.testMcpServer(it) },
                         onAddMcp = { n, u, d -> vm.addMcpServer(n, u, d) },
+                        onAddMcpWithAuth = { n, u, d, a -> vm.addMcpServer(n, u, d, a) },
+                        onAddConnectorPreset = { vm.addConnectorPreset(it) },
                         onConnectSsh = { vm.connectSsh(it) },
                         onSaveSshHost = { vm.saveSshHost(it) },
+                        onQuickImportSsh = { vm.quickImportSshHosts(it) },
                         onTestSshHost = { vm.testSshHost(it) },
                         onDuplicateSshHost = { vm.duplicateSshHost(it) },
                         onDeleteSshHost = { vm.deleteSshHost(it) },
@@ -228,7 +249,10 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onFetchModels = { vm.fetchModelsForProvider(it) },
                         onMoveFallbackPriority = { id, delta -> vm.moveFallbackPriority(id, delta) },
                         onDeleteProvider = { vm.deleteConfiguredProvider(it) },
-                        onActivateFromCatalog = { vm.activateCatalogProvider(it) }
+                        onActivateFromCatalog = { vm.activateCatalogProvider(it) },
+                        onExportProviders = { vm.exportProvidersToUri(it) },
+                        onShareProviders = { vm.shareProvidersBundle() },
+                        onImportProviders = { vm.importProvidersFromUri(it) }
                     )
                 }
 

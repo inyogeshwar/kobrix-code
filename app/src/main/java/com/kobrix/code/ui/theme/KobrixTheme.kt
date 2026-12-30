@@ -63,8 +63,8 @@ val LightRosePalette = KobrixPalette(
     crimsonBright = Color(0xFFE11D48),
     crimsonSoft = Color(0xFFFCE8EC),
     crimsonRail = Color(0xFFE23B59),
-    userBubbleBg = Color(0xFF191A1F),
-    userBubbleText = Color(0xFFFFFFFF),
+    userBubbleBg = Color(0xFFF6E3E7),
+    userBubbleText = Color(0xFF18181B),
     darkTerminalBg = Color(0xFF191A1F),
     darkTerminalBorder = Color(0xFF2B2D35),
     emeraldBadge = Color(0xFF10B981),
@@ -83,7 +83,9 @@ val LightTerracottaPalette = LightRosePalette.copy(
     crimsonPrimary = Color(0xFF9C3E24),
     crimsonBright = Color(0xFFC45535),
     crimsonSoft = Color(0xFFFAEDE8),
-    crimsonRail = Color(0xFFC46A47)
+    crimsonRail = Color(0xFFC46A47),
+    userBubbleBg = Color(0xFFE7EFF8),
+    userBubbleText = Color(0xFF18181B)
 )
 
 val LightIndigoPalette = LightRosePalette.copy(
@@ -92,7 +94,9 @@ val LightIndigoPalette = LightRosePalette.copy(
     crimsonPrimary = Color(0xFF2563EB),
     crimsonBright = Color(0xFF3B82F6),
     crimsonSoft = Color(0xFFEFF6FF),
-    crimsonRail = Color(0xFF3B82F6)
+    crimsonRail = Color(0xFF3B82F6),
+    userBubbleBg = Color(0xFFE2EEFF),
+    userBubbleText = Color(0xFF18181B)
 )
 
 val DarkStudioPalette = KobrixPalette(

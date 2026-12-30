@@ -16,6 +16,7 @@ import com.kobrix.code.core.model.ChatMessageUi
 import com.kobrix.code.core.model.ChatSessionSummary
 import com.kobrix.code.core.model.ConfiguredProviderEntry
 import com.kobrix.code.core.model.McpServerConfig
+import com.kobrix.code.core.model.McpToolInfo
 import com.kobrix.code.core.model.ReasoningEffort
 import com.kobrix.code.engine.opencode.OpenCodeServerProfile
 import com.kobrix.code.engine.ssh.SshProfile
@@ -429,6 +430,83 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putString("mcp_servers_json", json.encodeToString(servers)).apply()
     }
 
+    fun defaultConnectorPresets(): List<McpServerConfig> = listOf(
+        McpServerConfig(
+            id = "context7",
+            name = "Context7 Docs MCP",
+            url = "https://mcp.context7.com/mcp",
+            description = "Up-to-date library & framework documentation (Godot, Kotlin, React, Next.js)",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "deepwiki",
+            name = "DeepWiki GitHub Repo MCP",
+            url = "https://mcp.deepwiki.com/mcp",
+            description = "Architecture & code Q&A for any GitHub repository (godotengine/godot, opencode, cline, kilocode)",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "exa-search",
+            name = "Exa Web Search MCP",
+            url = "https://mcp.exa.ai/mcp",
+            description = "Live web & code documentation search via Streamable HTTP MCP",
+            enabled = true
+        ),
+        McpServerConfig(
+            id = "cloudflare-docs",
+            name = "Cloudflare Docs MCP",
+            url = "https://docs.mcp.cloudflare.com/mcp",
+            description = "Cloudflare Workers, Pages, D1, R2, and Turnstile docs",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "supabase",
+            name = "Supabase MCP",
+            url = "https://mcp.supabase.com/mcp",
+            description = "Supabase SQL, tables, edge functions & advisors (requires Bearer token)",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "vercel",
+            name = "Vercel MCP",
+            url = "https://mcp.vercel.com",
+            description = "Vercel projects, deployments & runtime logs (requires Bearer token)",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "linear",
+            name = "Linear MCP",
+            url = "https://mcp.linear.app/mcp",
+            description = "Linear issues, projects & cycles (requires Bearer token)",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "notion",
+            name = "Notion MCP",
+            url = "https://mcp.notion.com/mcp",
+            description = "Notion pages, databases & workspace search (requires Bearer token)",
+            enabled = false
+        ),
+        McpServerConfig(
+            id = "local-bridge",
+            name = "Kobrix Local / PC Bridge",
+            url = "http://127.0.0.1:4096/mcp",
+            description = "Connect to your PC or VPS agent / OpenCode / Craft / REA MCP server",
+            enabled = false
+        )
+    )
+
+    fun loadPluginEnabledMap(): Map<String, Boolean> {
+        val raw = prefs.getString("plugin_enabled_map_json", null) ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, Boolean>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    fun setPluginEnabled(pluginId: String, enabled: Boolean) {
+        val updated = loadPluginEnabledMap().toMutableMap()
+        updated[pluginId] = enabled
+        prefs.edit().putString("plugin_enabled_map_json", json.encodeToString(updated)).apply()
+    }
+
     fun loadSshProfile(): SshProfile {
         val raw = prefs.getString("ssh_profile_json", null) ?: return SshProfile()
         return runCatching { json.decodeFromString<SshProfile>(raw) }.getOrDefault(SshProfile())
@@ -484,4 +562,47 @@ class ProviderCatalogRepository(private val context: Context) {
             .filter { !it.key.startsWith("vault_user.secret.") && (it.key.startsWith("key_") || it.key.contains("password")) }
             .mapNotNull { it.value as? String }
             .filter { it.length >= 6 }
+
+    fun loadPermissionRules(): List<com.kobrix.code.engine.core.PermissionRule> {
+        val raw = prefs.getString("permission_rules_json", null) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<com.kobrix.code.engine.core.PermissionRule>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    fun savePermissionRules(rules: List<com.kobrix.code.engine.core.PermissionRule>) {
+        prefs.edit().putString("permission_rules_json", json.encodeToString(rules)).apply()
+    }
+
+    fun exportProvidersBundle(): String {
+        val configured = loadConfiguredProviders()
+        val obj = kotlinx.serialization.json.buildJsonObject {
+            put("version", kotlinx.serialization.json.JsonPrimitive(1))
+            put("selectedProviderId", kotlinx.serialization.json.JsonPrimitive(getSelectedProviderId()))
+            put("selectedModelId", kotlinx.serialization.json.JsonPrimitive(getSelectedModelId()))
+            put("configured", json.parseToJsonElement(json.encodeToString(configured)))
+            put("keys", kotlinx.serialization.json.buildJsonObject {
+                configured.forEach { entry ->
+                    val k = getApiKey(entry.id)
+                    if (k.isNotBlank()) put(entry.id, kotlinx.serialization.json.JsonPrimitive(k))
+                }
+            })
+        }
+        return obj.toString()
+    }
+
+    fun importProvidersBundle(rawJson: String): Int {
+        val root = json.parseToJsonElement(rawJson).jsonObject
+        val importedList = root["configured"]?.let {
+            json.decodeFromString<List<ConfiguredProviderEntry>>(it.toString())
+        } ?: return 0
+        val current = loadConfiguredProviders().associateBy { it.id }.toMutableMap()
+        importedList.forEach { entry -> current[entry.id] = entry }
+        saveConfiguredProviders(current.values.toList())
+        root["keys"]?.jsonObject?.forEach { (pid, v) ->
+            val key = v.jsonPrimitive.content
+            if (key.isNotBlank()) setApiKey(pid, key)
+        }
+        return importedList.size
+    }
 }

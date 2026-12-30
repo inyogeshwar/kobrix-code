@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -363,6 +365,47 @@ fun SelectModelSheet(
                     }
                 }
             } else if (drillingProvider == null) {
+                // Quick horizontal active/configured provider chips (matches Clozed 7048)
+                val pinnedChips = remember(providers, configuredMap) {
+                    providers.filter { configuredMap[it.id]?.enabled == true || getApiKey(it.id).isNotBlank() }
+                }
+                if (pinnedChips.isNotEmpty()) {
+                    Text(
+                        text = "Tap a provider to browse its models:",
+                        fontSize = 12.sp,
+                        color = p.textMuted,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pinnedChips.forEach { prov ->
+                            val isCur = prov.id == selectedProviderId
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isCur) p.crimsonSoft else p.cardBg,
+                                border = BorderStroke(1.dp, if (isCur) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.clickable {
+                                    drillingProviderId = prov.id
+                                    modelSearch = ""
+                                }
+                            ) {
+                                Text(
+                                    text = prov.name,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isCur) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCur) p.crimsonPrimary else p.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Level 1: Provider-First Catalog List (tap Nvidia -> shows ONLY Nvidia's models!)
                 OutlinedTextField(
                     value = providerSearch,

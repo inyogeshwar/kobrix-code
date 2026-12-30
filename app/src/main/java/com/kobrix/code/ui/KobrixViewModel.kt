@@ -24,6 +24,8 @@ import com.kobrix.code.core.network.LlmStreamingClient
 import com.kobrix.code.engine.ExecutionTarget
 import com.kobrix.code.engine.backup.BackupArchiveInfo
 import com.kobrix.code.engine.core.ApkBuildKit
+import com.kobrix.code.engine.core.DoneVoice
+import com.kobrix.code.engine.core.PermissionRule
 import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
 import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
 import com.kobrix.code.engine.service.ToolchainEvent
@@ -76,6 +78,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     val messages = harness.messages
     val isBusy = harness.isBusy
     val pendingApproval = harness.pendingApproval
+    val pendingQuestion = harness.pendingQuestion
+    val activeFocus = harness.activeFocus
+    val agentSteps = harness.agentSteps
+    val subagents = harness.subagents
 
     private val _navStack = MutableStateFlow(listOf(KobrixDestination.CHATS))
     val currentDestination: StateFlow<KobrixDestination> = MutableStateFlow(KobrixDestination.CHATS).also { destFlow ->
@@ -129,7 +135,14 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val _dynamicColor = MutableStateFlow(repo.isDynamicColor())
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
-    private val _openCodeSummary = MutableStateFlow(OpenCodeWorkspaceLoader.load(workspace.activeDir(), app))
+    private val _permissionRules = MutableStateFlow(repo.loadPermissionRules())
+    val permissionRules: StateFlow<List<PermissionRule>> = _permissionRules.asStateFlow()
+
+    private val doneVoice by lazy { DoneVoice(app) }
+
+    private val _openCodeSummary = MutableStateFlow(
+        OpenCodeWorkspaceLoader.load(workspace.activeDir(), app, repo.loadPluginEnabledMap())
+    )
     val openCodeSummary: StateFlow<OpenCodeConfigSummary> = _openCodeSummary.asStateFlow()
 
     private val _backups = MutableStateFlow(backupManager.listBackups())
@@ -790,6 +803,166 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         refreshFiles()
     }
 
+    fun saveCustomCommand(name: String, description: String, promptBody: String) {
+        OpenCodeWorkspaceLoader.saveWorkspaceCommand(workspace.activeDir(), name, description, promptBody)
+        refreshOpenCodeConfig()
+        refreshFiles()
+    }
+
+    fun addPermissionRule(tool: String, action: String, pattern: String) {
+        val clean = pattern.trim().ifBlank { "*" }
+        val updated = _permissionRules.value + PermissionRule(tool = tool, action = action, pattern = clean)
+        _permissionRules.value = updated
+        repo.savePermissionRules(updated)
+    }
+
+    fun removePermissionRule(index: Int) {
+        val updated = _permissionRules.value.filterIndexed { i, _ -> i != index }
+        _permissionRules.value = updated
+        repo.savePermissionRules(updated)
+    }
+
+    fun testVoiceAlert() {
+        doneVoice.speak("Your task is completed, sir.")
+    }
+
+    fun exportProvidersToUri(uri: Uri) {
+        runCatching {
+            val data = repo.exportProvidersBundle()
+            app.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray(Charsets.UTF_8)) }
+        }
+    }
+
+    fun shareProvidersBundle() {
+        val data = repo.exportProvidersBundle()
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Kobrix Code Providers Export")
+            putExtra(Intent.EXTRA_TEXT, data)
+        }
+        app.startActivity(Intent.createChooser(intent, "Share providers config").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun importProvidersFromUri(uri: Uri) {
+        runCatching {
+            val text = app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
+            repo.importProvidersBundle(text)
+            _configuredProviders.value = repo.loadConfiguredProviders()
+            _providers.value = repo.loadProviders()
+        }
+    }
+
+    fun quickImportSshHosts(rawText: String): Int {
+        var added = 0
+        val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val sshRegex = Regex("""ssh\s+(?:-p\s+(\d+)\s+)?(?:([^@\s]+)@)?([^\s:]+)(?::(\d+))?""", RegexOption.IGNORE_CASE)
+        val userHostRegex = Regex("""^([^@\s]+)@([^\s:]+)(?::(\d+))?$""")
+        for (line in lines) {
+            val m1 = sshRegex.find(line)
+            val m2 = if (m1 == null) userHostRegex.find(line) else null
+            when {
+                m1 != null -> {
+                    val port = (m1.groupValues[1].ifBlank { m1.groupValues[4] }).toIntOrNull() ?: 22
+                    val user = m1.groupValues[2].ifBlank { "root" }
+                    val host = m1.groupValues[3]
+                    saveSshHost(SshProfile(id = UUID.randomUUID().toString(), label = host, host = host, port = port, username = user))
+                    added++
+                }
+                m2 != null -> {
+                    val user = m2.groupValues[1]
+                    val host = m2.groupValues[2]
+                    val port = m2.groupValues[3].toIntOrNull() ?: 22
+                    saveSshHost(SshProfile(id = UUID.randomUUID().toString(), label = host, host = host, port = port, username = user))
+                    added++
+                }
+            }
+        }
+        return added
+    }
+
+    fun installLinuxToolOrPackage(mode: String, value: String) {
+        val clean = value.trim()
+        if (clean.isEmpty()) return
+        val script = when (mode) {
+            "popular" -> when (clean) {
+                "gh-git" -> """
+                    set -e
+                    export DEBIAN_FRONTEND=noninteractive
+                    apt-get update -qq && apt-get install -y -qq --no-install-recommends git gh curl ca-certificates
+                    echo "##DONE"
+                """.trimIndent()
+                "ffmpeg" -> """
+                    set -e
+                    export DEBIAN_FRONTEND=noninteractive
+                    apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg
+                    echo "##DONE"
+                """.trimIndent()
+                "imagemagick" -> """
+                    set -e
+                    export DEBIAN_FRONTEND=noninteractive
+                    apt-get update -qq && apt-get install -y -qq --no-install-recommends imagemagick
+                    echo "##DONE"
+                """.trimIndent()
+                "node24" -> """
+                    set -e
+                    export DEBIAN_FRONTEND=noninteractive
+                    apt-get update -qq && apt-get install -y -qq --no-install-recommends curl tar gzip ca-certificates
+                    NODE_TGZ=$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep -Eo 'node-v24\.[0-9]+\.[0-9]+-linux-arm64\.tar\.gz' | head -n1)
+                    mkdir -p /opt/node /usr/local/bin
+                    curl -fsSL -o /tmp/node.tar.gz "https://nodejs.org/dist/latest-v24.x/${'$'}NODE_TGZ"
+                    tar -xzf /tmp/node.tar.gz --strip-components=1 -C /opt/node && rm -f /tmp/node.tar.gz
+                    ln -sf /opt/node/bin/node /usr/local/bin/node && ln -sf /opt/node/bin/npm /usr/local/bin/npm && ln -sf /opt/node/bin/npx /usr/local/bin/npx
+                    echo "##DONE"
+                """.trimIndent()
+                else -> return
+            }
+            "github" -> {
+                val repoUrl = if (clean.startsWith("http")) clean else "https://github.com/$clean.git"
+                val folder = repoUrl.substringAfterLast('/').removeSuffix(".git").replace(Regex("[^a-zA-Z0-9._-]"), "-")
+                """
+                set -e
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates
+                mkdir -p /opt/tools && cd /opt/tools
+                rm -rf "$folder" && git clone --depth 1 "$repoUrl" "$folder"
+                echo "##DONE"
+                """.trimIndent()
+            }
+            "apt" -> """
+                set -e
+                export DEBIAN_FRONTEND=noninteractive
+                apt-get update -qq && apt-get install -y -qq --no-install-recommends $clean
+                echo "##DONE"
+            """.trimIndent()
+            "pip" -> """
+                set -e
+                export DEBIAN_FRONTEND=noninteractive
+                command -v pip3 >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 python3-pip)
+                pip3 install --break-system-packages $clean
+                echo "##DONE"
+            """.trimIndent()
+            "npm" -> """
+                set -e
+                mkdir -p /opt/tools-npm
+                npm install -g $clean --unsafe-perm
+                echo "##DONE"
+            """.trimIndent()
+            else -> return
+        }
+
+        viewModelScope.launch {
+            ToolchainService.start(app, "Kobrix Linux Package", "Installing $clean…")
+            updateToolchain("ubuntu-proot") { it.copy(installing = true, statusMessage = "Installing $clean…") }
+            val res = sandbox.runScriptText(script) { ev -> handleToolchainEvent("ubuntu-proot", ev) }
+            res.onSuccess {
+                updateToolchain("ubuntu-proot") { it.copy(installing = false, installed = true, statusMessage = "Installed: $clean") }
+            }.onFailure { err ->
+                updateToolchain("ubuntu-proot") { it.copy(installing = false, statusMessage = "Install failed: ${err.message}") }
+            }
+            ToolchainService.stop(app)
+        }
+    }
+
     fun connectSsh(profile: SshProfile) {
         repo.saveSshProfile(profile)
         _sshProfile.value = profile
@@ -820,7 +993,16 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshOpenCodeConfig() {
-        _openCodeSummary.value = OpenCodeWorkspaceLoader.load(workspace.activeDir(), app)
+        _openCodeSummary.value = OpenCodeWorkspaceLoader.load(
+            workspaceDir = workspace.activeDir(),
+            context = app,
+            pluginOverrides = repo.loadPluginEnabledMap()
+        )
+    }
+
+    fun togglePlugin(pluginId: String, enabled: Boolean) {
+        repo.setPluginEnabled(pluginId, enabled)
+        refreshOpenCodeConfig()
     }
 
     fun refreshBackups() {
@@ -868,6 +1050,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun stopAgent() = harness.stopActiveRun()
     fun resolveApproval(approved: Boolean) = harness.resolveApproval(approved)
+    fun resolveQuestion(answer: String) = harness.resolveQuestion(answer)
     fun revertDiff(execId: String, path: String) {
         harness.revertDiff(execId, path)
         refreshFiles()
@@ -966,7 +1149,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         repo.saveMcpServers(updated)
     }
 
-    fun addMcpServer(name: String, url: String, description: String) {
+    fun addMcpServer(name: String, url: String, description: String, authHeader: String = "") {
         val id = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "mcp-${System.currentTimeMillis()}" }
         if (_mcpServers.value.any { it.id == id }) return
         val updated = _mcpServers.value + McpServerConfig(
@@ -974,28 +1157,43 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             name = name.trim(),
             url = url.trim(),
             description = description.trim().ifBlank { "Custom MCP server" },
-            enabled = true
+            enabled = true,
+            authHeader = authHeader.trim()
         )
+        _mcpServers.value = updated
+        repo.saveMcpServers(updated)
+    }
+
+    fun connectorPresets(): List<McpServerConfig> = repo.defaultConnectorPresets()
+
+    fun addConnectorPreset(preset: McpServerConfig) {
+        if (_mcpServers.value.any { it.id == preset.id || it.url == preset.url }) return
+        val updated = _mcpServers.value + preset.copy(enabled = true)
         _mcpServers.value = updated
         repo.saveMcpServers(updated)
     }
 
     fun testMcpServer(id: String) {
         val srv = _mcpServers.value.firstOrNull { it.id == id } ?: return
-        updateMcpStatus(id, "Connecting…", srv.discoveredTools)
+        updateMcpStatus(id, "Connecting…", srv.discoveredTools, srv.toolSchemas)
         viewModelScope.launch {
-            val res = mcpClient.listTools(srv)
-            res.onSuccess { tools ->
-                updateMcpStatus(id, "Connected (${tools.size} tools)", tools)
+            val res = mcpClient.listToolInfos(srv)
+            res.onSuccess { infos ->
+                updateMcpStatus(id, "Connected (${infos.size} tools)", infos.map { it.name }, infos)
             }.onFailure { err ->
-                updateMcpStatus(id, "Error: ${err.message?.take(60)}", emptyList())
+                updateMcpStatus(id, "Error: ${err.message?.take(60)}", emptyList(), emptyList())
             }
         }
     }
 
-    private fun updateMcpStatus(id: String, status: String, tools: List<String>) {
+    private fun updateMcpStatus(
+        id: String,
+        status: String,
+        tools: List<String>,
+        schemas: List<com.kobrix.code.core.model.McpToolInfo> = emptyList()
+    ) {
         val updated = _mcpServers.value.map {
-            if (it.id == id) it.copy(lastStatus = status, discoveredTools = tools) else it
+            if (it.id == id) it.copy(lastStatus = status, discoveredTools = tools, toolSchemas = schemas) else it
         }
         _mcpServers.value = updated
         repo.saveMcpServers(updated)
