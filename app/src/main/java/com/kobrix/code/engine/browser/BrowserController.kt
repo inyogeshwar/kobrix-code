@@ -127,11 +127,28 @@ class BrowserController(
     private val _downloads = MutableStateFlow(repo.loadBrowserDownloads())
     val downloads: StateFlow<List<BrowserDownloadItem>> = _downloads.asStateFlow()
 
+    private val netBlocker = NetRequestBlocker()
+    private val extensionsRootDir = File(context.filesDir, "chrome_extensions").apply { mkdirs() }
+
     private val _extensions = MutableStateFlow(repo.loadBrowserExtensions())
     val extensions: StateFlow<List<BrowserExtensionItem>> = _extensions.asStateFlow()
 
+    private val _extInstallStatus = MutableStateFlow<String?>(null)
+    val extInstallStatus: StateFlow<String?> = _extInstallStatus.asStateFlow()
+
     private val _findStatus = MutableStateFlow<Pair<Int, Int>>(0 to 0)
     val findStatus: StateFlow<Pair<Int, Int>> = _findStatus.asStateFlow()
+
+    init {
+        reloadDnrRules()
+    }
+
+    private fun reloadDnrRules() {
+        val dirs = _extensions.value
+            .filter { it.enabled && it.unpackedDirPath.isNotBlank() }
+            .map { File(it.unpackedDirPath) }
+        netBlocker.reloadFromDirs(dirs)
+    }
 
     fun setAiAccessEnabled(enabled: Boolean) {
         _aiAccessEnabled.value = enabled
@@ -232,9 +249,21 @@ class BrowserController(
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
 
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    val reqUrl = request?.url?.toString()?.lowercase() ?: return null
+                    val reqUrl = request?.url?.toString() ?: return null
                     val adShieldOn = _extensions.value.any { it.id == "ext-adshield" && it.enabled }
-                    if (adShieldOn && isBlockedAdHost(reqUrl)) {
+                    val resourceType = NetRequestBlocker.inferResourceType(
+                        url = reqUrl,
+                        accept = request.requestHeaders?.get("Accept"),
+                        isMainFrame = request.isForMainFrame
+                    )
+                    if (netBlocker.shouldBlock(
+                            requestUrl = reqUrl,
+                            pageUrl = _currentUrl.value,
+                            resourceType = resourceType,
+                            isMainFrame = request.isForMainFrame,
+                            builtInEnabled = adShieldOn
+                        )
+                    ) {
                         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
                     return super.shouldInterceptRequest(view, request)
@@ -535,7 +564,45 @@ class BrowserController(
         val updated = _extensions.value.map { if (it.id == id) it.copy(enabled = !it.enabled) else it }
         _extensions.value = updated
         repo.saveBrowserExtensions(updated)
+        reloadDnrRules()
         reload()
+    }
+
+    fun installChromeExtensionFromWebStore(urlOrId: String) {
+        _extInstallStatus.value = "Downloading from Chrome Web Store…"
+        ioScope.launch {
+            runCatching {
+                ChromeExtInstaller.installFromWebStore(urlOrId, extensionsRootDir)
+            }.onSuccess { res ->
+                val updated = listOf(res.extensionItem) + _extensions.value.filterNot { it.id == res.extensionItem.id }
+                _extensions.value = updated
+                repo.saveBrowserExtensions(updated)
+                reloadDnrRules()
+                _extInstallStatus.value = res.note
+                reload()
+            }.onFailure { err ->
+                _extInstallStatus.value = "Error: ${err.message}"
+            }
+        }
+    }
+
+    fun installChromeExtensionFromUri(uri: android.net.Uri) {
+        _extInstallStatus.value = "Installing package…"
+        ioScope.launch {
+            runCatching {
+                val inp = context.contentResolver.openInputStream(uri) ?: error("Cannot read selected file")
+                ChromeExtInstaller.installFromStream(inp, origin = uri.toString(), extensionsRoot = extensionsRootDir)
+            }.onSuccess { res ->
+                val updated = listOf(res.extensionItem) + _extensions.value.filterNot { it.id == res.extensionItem.id }
+                _extensions.value = updated
+                repo.saveBrowserExtensions(updated)
+                reloadDnrRules()
+                _extInstallStatus.value = res.note
+                reload()
+            }.onFailure { err ->
+                _extInstallStatus.value = "Error: ${err.message}"
+            }
+        }
     }
 
     fun addCustomExtension(name: String, description: String, scriptJs: String) {
@@ -555,9 +622,14 @@ class BrowserController(
     }
 
     fun deleteExtension(id: String) {
+        val target = _extensions.value.firstOrNull { it.id == id && !it.isBuiltIn }
+        if (target != null && target.unpackedDirPath.isNotBlank()) {
+            runCatching { File(target.unpackedDirPath).deleteRecursively() }
+        }
         val updated = _extensions.value.filterNot { it.id == id && !it.isBuiltIn }
         _extensions.value = updated
         repo.saveBrowserExtensions(updated)
+        reloadDnrRules()
     }
 
     fun clearSiteDataAndCookies() {

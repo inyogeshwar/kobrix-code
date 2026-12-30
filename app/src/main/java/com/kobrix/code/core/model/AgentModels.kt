@@ -195,7 +195,8 @@ data class BrowserExtensionItem(
     val version: String = "1.0",
     val enabled: Boolean = false,
     val isBuiltIn: Boolean = false,
-    val scriptJs: String = ""
+    val scriptJs: String = "",
+    val unpackedDirPath: String = ""
 )
 
 @Serializable

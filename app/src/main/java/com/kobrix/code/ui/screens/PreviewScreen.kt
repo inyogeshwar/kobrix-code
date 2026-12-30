@@ -1,5 +1,8 @@
 package com.kobrix.code.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -144,6 +147,7 @@ fun WebPreviewOverlay(
     val bookmarks by browserController.bookmarks.collectAsState()
     val downloads by browserController.downloads.collectAsState()
     val extensions by browserController.extensions.collectAsState()
+    val extInstallStatus by browserController.extInstallStatus.collectAsState()
     val findStatus by browserController.findStatus.collectAsState()
 
     val isBookmarked = remember(bookmarks, currentUrl) {
@@ -549,11 +553,14 @@ fun WebPreviewOverlay(
 
                 ChromeSheetPanel.EXTENSIONS -> ChromeExtensionsSheet(
                     extensions = extensions,
+                    installStatus = extInstallStatus,
                     chromeInk = chromeInk,
                     chromeSubInk = chromeSubInk,
                     chromeCard = chromeOmnibox,
                     chromeBlue = chromeBlue,
                     onToggle = { browserController.toggleExtension(it) },
+                    onInstallFromWebStore = { browserController.installChromeExtensionFromWebStore(it) },
+                    onInstallFromUri = { browserController.installChromeExtensionFromUri(it) },
                     onAddCustom = { n, d, js -> browserController.addCustomExtension(n, d, js) },
                     onDelete = { browserController.deleteExtension(it) }
                 )
@@ -1098,15 +1105,25 @@ private fun ChromeBookmarksSheet(
 @Composable
 private fun ChromeExtensionsSheet(
     extensions: List<BrowserExtensionItem>,
+    installStatus: String?,
     chromeInk: Color,
     chromeSubInk: Color,
     chromeCard: Color,
     chromeBlue: Color,
     onToggle: (String) -> Unit,
+    onInstallFromWebStore: (String) -> Unit,
+    onInstallFromUri: (Uri) -> Unit,
     onAddCustom: (name: String, desc: String, js: String) -> Unit,
     onDelete: (String) -> Unit
 ) {
     var showAdd by remember { mutableStateOf(false) }
+    var cwsUrlOrId by remember { mutableStateOf("") }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) onInstallFromUri(uri)
+    }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1114,14 +1131,49 @@ private fun ChromeExtensionsSheet(
             TextButton(onClick = { showAdd = true }) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = chromeBlue, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add Userscript", color = chromeBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Userscript", color = chromeBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Text(
-            "Chrome-style on-device extensions run automatically on pages you load.",
+            "Install Chrome Web Store URLs, .crx / .zip MV3 packages, or custom JS extensions.",
             fontSize = 12.5.sp,
             color = chromeSubInk
         )
+
+        // Chrome Web Store URL / ID Installer + .crx/.zip Picker
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = cwsUrlOrId,
+                onValueChange = { cwsUrlOrId = it },
+                placeholder = { Text("Chrome Web Store URL or ID", fontSize = 12.5.sp) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = {
+                    if (cwsUrlOrId.isNotBlank()) {
+                        onInstallFromWebStore(cwsUrlOrId.trim())
+                        cwsUrlOrId = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = chromeBlue)
+            ) {
+                Text("Get", color = Color.White, fontSize = 12.5.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { filePickerLauncher.launch(arrayOf("*/*")) }) {
+                Text("Install .crx / .zip / .user.js from phone", color = chromeBlue, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (!installStatus.isNullOrBlank()) {
+            Text(installStatus, fontSize = 12.sp, color = chromeBlue, fontWeight = FontWeight.Medium)
+        }
         LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(extensions, key = { it.id }) { ext ->
                 Surface(shape = RoundedCornerShape(18.dp), color = chromeCard, modifier = Modifier.fillMaxWidth()) {
