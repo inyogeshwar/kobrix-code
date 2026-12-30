@@ -133,6 +133,14 @@ class ProviderCatalogRepository(private val context: Context) {
                 enabled = true
             ),
             ConfiguredProviderEntry(
+                id = "nvidia",
+                name = "Nvidia",
+                baseUrl = "https://integrate.api.nvidia.com/v1",
+                kind = "openai",
+                isCustom = false,
+                enabled = false
+            ),
+            ConfiguredProviderEntry(
                 id = "openai",
                 name = "OpenAI",
                 baseUrl = "https://api.openai.com/v1",
@@ -143,7 +151,7 @@ class ProviderCatalogRepository(private val context: Context) {
             ConfiguredProviderEntry(
                 id = "anthropic",
                 name = "Anthropic",
-                baseUrl = "https://api.anthropic.com",
+                baseUrl = "https://api.anthropic.com/v1",
                 kind = "anthropic",
                 isCustom = false,
                 enabled = false

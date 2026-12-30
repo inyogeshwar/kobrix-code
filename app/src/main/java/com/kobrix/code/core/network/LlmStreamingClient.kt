@@ -5,11 +5,10 @@ import com.kobrix.code.core.model.ProviderKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,12 +18,34 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.BufferedReader
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+
+sealed interface LlmStreamEvent {
+    data class TextDelta(val text: String) : LlmStreamEvent
+    data class ThinkingDelta(val text: String) : LlmStreamEvent
+}
 
 data class LlmToolCall(
     val id: String,
     val name: String,
     val argumentsJson: String
+)
+
+data class WireToolDef(
+    val name: String,
+    val description: String,
+    val parametersSchema: JsonObject
+)
+
+data class WireMessage(
+    val role: String,
+    val content: String? = null,
+    val toolCalls: List<LlmToolCall> = emptyList(),
+    val toolCallId: String? = null,
+    val toolName: String? = null
 )
 
 data class LlmTurnResult(
@@ -35,33 +56,16 @@ data class LlmTurnResult(
     val outputTokens: Int = 0
 )
 
-sealed interface LlmStreamEvent {
-    data class ThinkingDelta(val text: String) : LlmStreamEvent
-    data class TextDelta(val text: String) : LlmStreamEvent
-}
-
-data class WireMessage(
-    val role: String,
-    val content: String? = null,
-    val toolCalls: List<LlmToolCall> = emptyList(),
-    val toolCallId: String? = null,
-    val toolName: String? = null
-)
-
-data class WireToolDef(
-    val name: String,
-    val description: String,
-    val parametersSchema: JsonObject
-)
-
 class LlmStreamingClient {
 
     private val json = Json { ignoreUnknownKeys = true }
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(300, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     suspend fun streamTurn(
@@ -74,14 +78,43 @@ class LlmStreamingClient {
         tools: List<WireToolDef>,
         onEvent: suspend (LlmStreamEvent) -> Unit
     ): LlmTurnResult = withContext(Dispatchers.IO) {
-        val baseUrl = (baseUrlOverride.ifBlank { provider.api }).trimEnd('/')
-        when (provider.providerKind) {
-            ProviderKind.ANTHROPIC -> streamAnthropic(baseUrl, modelId, apiKey, systemPrompt, messages, tools, onEvent)
-            ProviderKind.OPENAI -> streamOpenAi(baseUrl, modelId, apiKey, systemPrompt, messages, tools, onEvent)
+        val rawBase = baseUrlOverride.ifBlank { provider.api }.trim().trimEnd('/')
+        if (rawBase.isBlank()) {
+            error("Base URL is empty for provider '${provider.name}'. Configure it in AI models & providers.")
+        }
+
+        try {
+            if (provider.providerKind == ProviderKind.ANTHROPIC) {
+                streamAnthropic(
+                    endpointUrl = resolveAnthropicMessagesUrl(rawBase),
+                    modelId = modelId,
+                    apiKey = apiKey,
+                    systemPrompt = systemPrompt,
+                    messages = messages,
+                    tools = tools,
+                    onEvent = onEvent
+                )
+            } else {
+                streamOpenAi(
+                    endpointUrl = resolveOpenAiChatUrl(rawBase),
+                    baseUrl = rawBase,
+                    modelId = modelId,
+                    apiKey = apiKey,
+                    systemPrompt = systemPrompt,
+                    messages = messages,
+                    tools = tools,
+                    onEvent = onEvent
+                )
+            }
+        } catch (t: SocketTimeoutException) {
+            error("Request timed out talking to ${provider.name} ($rawBase). Check your network/VPN or try a faster model.")
+        } catch (t: UnknownHostException) {
+            error("Cannot reach ${provider.name} ($rawBase). Check internet connection or verify the endpoint URL.")
         }
     }
 
     private suspend fun streamOpenAi(
+        endpointUrl: String,
         baseUrl: String,
         modelId: String,
         apiKey: String,
@@ -94,28 +127,37 @@ class LlmStreamingClient {
             put("model", modelId)
             put("stream", true)
             put("messages", buildJsonArray {
-                add(buildJsonObject {
-                    put("role", "system")
-                    put("content", systemPrompt)
-                })
+                if (systemPrompt.isNotBlank()) {
+                    add(buildJsonObject {
+                        put("role", "system")
+                        put("content", systemPrompt)
+                    })
+                }
                 for (m in messages) {
                     add(buildJsonObject {
                         put("role", m.role)
-                        if (m.toolCallId != null) put("tool_call_id", m.toolCallId)
-                        if (m.content != null) put("content", m.content)
-                        if (m.toolCalls.isNotEmpty()) {
-                            put("tool_calls", buildJsonArray {
-                                for (tc in m.toolCalls) {
-                                    add(buildJsonObject {
-                                        put("id", tc.id)
-                                        put("type", "function")
-                                        put("function", buildJsonObject {
-                                            put("name", tc.name)
-                                            put("arguments", tc.argumentsJson)
+                        when {
+                            m.role == "tool" -> {
+                                put("tool_call_id", m.toolCallId ?: "")
+                                if (!m.toolName.isNullOrBlank()) put("name", m.toolName)
+                                put("content", m.content ?: "")
+                            }
+                            m.role == "assistant" && m.toolCalls.isNotEmpty() -> {
+                                put("content", m.content ?: "")
+                                put("tool_calls", buildJsonArray {
+                                    for (tc in m.toolCalls) {
+                                        add(buildJsonObject {
+                                            put("id", tc.id)
+                                            put("type", "function")
+                                            put("function", buildJsonObject {
+                                                put("name", tc.name)
+                                                put("arguments", tc.argumentsJson)
+                                            })
                                         })
-                                    })
-                                }
-                            })
+                                    }
+                                })
+                            }
+                            else -> put("content", m.content ?: "")
                         }
                     })
                 }
@@ -133,57 +175,69 @@ class LlmStreamingClient {
                         })
                     }
                 })
+                put("tool_choice", "auto")
             }
         }
 
         val reqBuilder = Request.Builder()
-            .url("$baseUrl/chat/completions")
+            .url(endpointUrl)
             .header("Content-Type", "application/json")
-            .header("Accept", "text/event-stream")
+            .header("Accept", "text/event-stream, application/json")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
 
         if (apiKey.isNotBlank()) {
             reqBuilder.header("Authorization", "Bearer $apiKey")
         }
-        if (baseUrl.contains("openrouter.ai")) {
+        if (baseUrl.contains("openrouter.ai", ignoreCase = true)) {
             reqBuilder.header("HTTP-Referer", "https://kobrix.code")
             reqBuilder.header("X-Title", "Kobrix Code")
         }
 
         val textAcc = StringBuilder()
         val thinkAcc = StringBuilder()
+        val rawFallback = StringBuilder()
         val toolBuilders = linkedMapOf<Int, Triple<StringBuilder, StringBuilder, StringBuilder>>()
         var inTok = 0
         var outTok = 0
+        var sawSse = false
 
         client.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) {
-                val errBody = resp.body?.string()?.take(500) ?: ""
-                error("HTTP ${resp.code}: $errBody")
+                val errBody = resp.body?.string().orEmpty()
+                error("HTTP ${resp.code} from $endpointUrl: ${extractHttpErrorMessage(errBody)}")
             }
             val reader: BufferedReader = resp.body?.charStream()?.buffered() ?: error("Empty response stream")
             while (true) {
                 val line = reader.readLine() ?: break
+                if (!sawSse && rawFallback.length < 32_768) {
+                    rawFallback.appendLine(line)
+                }
                 if (!line.startsWith("data:")) continue
+                sawSse = true
                 val data = line.removePrefix("data:").trim()
                 if (data == "[DONE]") break
                 if (data.isEmpty()) continue
 
                 val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                obj["error"]?.let { errEl ->
+                    val errMsg = errEl.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: errEl.toString()
+                    error(errMsg)
+                }
                 obj["usage"]?.jsonObject?.let { u ->
-                    inTok = u["prompt_tokens"]?.jsonPrimitive?.content?.toIntOrNull() ?: inTok
-                    outTok = u["completion_tokens"]?.jsonPrimitive?.content?.toIntOrNull() ?: outTok
+                    inTok = u["prompt_tokens"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: inTok
+                    outTok = u["completion_tokens"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: outTok
                 }
                 val choices = obj["choices"]?.jsonArray ?: continue
-                val delta = choices.firstOrNull()?.jsonObject?.get("delta")?.jsonObject ?: continue
+                val firstChoice = choices.firstOrNull()?.jsonObject ?: continue
+                val delta = firstChoice["delta"]?.jsonObject ?: firstChoice["message"]?.jsonObject ?: continue
 
-                delta["reasoning_content"]?.jsonPrimitive?.content?.let { r ->
-                    if (r.isNotEmpty()) {
-                        thinkAcc.append(r)
-                        onEvent(LlmStreamEvent.ThinkingDelta(r))
-                    }
+                val reasoningChunk = delta["reasoning_content"]?.jsonPrimitive?.contentOrNull
+                    ?: delta["reasoning"]?.jsonPrimitive?.contentOrNull
+                if (!reasoningChunk.isNullOrEmpty()) {
+                    thinkAcc.append(reasoningChunk)
+                    onEvent(LlmStreamEvent.ThinkingDelta(reasoningChunk))
                 }
-                delta["content"]?.jsonPrimitive?.content?.let { c ->
+                delta["content"]?.jsonPrimitive?.contentOrNull?.let { c ->
                     if (c.isNotEmpty()) {
                         textAcc.append(c)
                         onEvent(LlmStreamEvent.TextDelta(c))
@@ -191,14 +245,47 @@ class LlmStreamingClient {
                 }
                 delta["tool_calls"]?.jsonArray?.forEach { tcEl ->
                     val tc = tcEl.jsonObject
-                    val idx = tc["index"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                    val idx = tc["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
                     val entry = toolBuilders.getOrPut(idx) {
                         Triple(StringBuilder(), StringBuilder(), StringBuilder())
                     }
-                    tc["id"]?.jsonPrimitive?.content?.let { entry.first.append(it) }
+                    tc["id"]?.jsonPrimitive?.contentOrNull?.let { entry.first.append(it) }
                     tc["function"]?.jsonObject?.let { fn ->
-                        fn["name"]?.jsonPrimitive?.content?.let { entry.second.append(it) }
-                        fn["arguments"]?.jsonPrimitive?.content?.let { entry.third.append(it) }
+                        fn["name"]?.jsonPrimitive?.contentOrNull?.let { entry.second.append(it) }
+                        fn["arguments"]?.jsonPrimitive?.contentOrNull?.let { entry.third.append(it) }
+                    }
+                }
+            }
+        }
+
+        // Non-streaming JSON fallback for custom proxies that ignore stream=true
+        if (!sawSse && rawFallback.isNotBlank()) {
+            val obj = runCatching { json.parseToJsonElement(rawFallback.toString().trim()).jsonObject }.getOrNull()
+            if (obj != null) {
+                obj["error"]?.let { errEl ->
+                    error(errEl.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: errEl.toString())
+                }
+                val msg = obj["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
+                if (msg != null) {
+                    val r = msg["reasoning_content"]?.jsonPrimitive?.contentOrNull
+                        ?: msg["reasoning"]?.jsonPrimitive?.contentOrNull
+                    if (!r.isNullOrEmpty()) {
+                        thinkAcc.append(r)
+                        onEvent(LlmStreamEvent.ThinkingDelta(r))
+                    }
+                    msg["content"]?.jsonPrimitive?.contentOrNull?.let { c ->
+                        if (c.isNotEmpty()) {
+                            textAcc.append(c)
+                            onEvent(LlmStreamEvent.TextDelta(c))
+                        }
+                    }
+                    msg["tool_calls"]?.jsonArray?.forEachIndexed { i, tcEl ->
+                        val tc = tcEl.jsonObject
+                        val fn = tc["function"]?.jsonObject ?: return@forEachIndexed
+                        val entry = toolBuilders.getOrPut(i) { Triple(StringBuilder(), StringBuilder(), StringBuilder()) }
+                        tc["id"]?.jsonPrimitive?.contentOrNull?.let { entry.first.append(it) }
+                        fn["name"]?.jsonPrimitive?.contentOrNull?.let { entry.second.append(it) }
+                        fn["arguments"]?.jsonPrimitive?.contentOrNull?.let { entry.third.append(it) }
                     }
                 }
             }
@@ -222,7 +309,7 @@ class LlmStreamingClient {
     }
 
     private suspend fun streamAnthropic(
-        baseUrl: String,
+        endpointUrl: String,
         modelId: String,
         apiKey: String,
         systemPrompt: String,
@@ -234,7 +321,7 @@ class LlmStreamingClient {
             put("model", modelId)
             put("max_tokens", 8192)
             put("stream", true)
-            put("system", systemPrompt)
+            if (systemPrompt.isNotBlank()) put("system", systemPrompt)
             put("messages", buildJsonArray {
                 for (m in messages) {
                     if (m.role == "tool") {
@@ -290,7 +377,7 @@ class LlmStreamingClient {
         }
 
         val req = Request.Builder()
-            .url("$baseUrl/messages")
+            .url(endpointUrl)
             .header("Content-Type", "application/json")
             .header("x-api-key", apiKey)
             .header("anthropic-version", "2023-06-01")
@@ -305,8 +392,8 @@ class LlmStreamingClient {
 
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                val errBody = resp.body?.string()?.take(500) ?: ""
-                error("HTTP ${resp.code}: $errBody")
+                val errBody = resp.body?.string().orEmpty()
+                error("HTTP ${resp.code} from $endpointUrl: ${extractHttpErrorMessage(errBody)}")
             }
             val reader = resp.body?.charStream()?.buffered() ?: error("Empty response stream")
             while (true) {
@@ -314,38 +401,42 @@ class LlmStreamingClient {
                 if (!line.startsWith("data:")) continue
                 val data = line.removePrefix("data:").trim()
                 val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
-                when (obj["type"]?.jsonPrimitive?.content) {
+                when (obj["type"]?.jsonPrimitive?.contentOrNull) {
+                    "error" -> {
+                        val msg = obj["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull ?: data
+                        error(msg)
+                    }
                     "message_start" -> {
-                        inTok = obj["message"]?.jsonObject?.get("usage")?.jsonObject?.get("input_tokens")?.jsonPrimitive?.content?.toIntOrNull() ?: inTok
+                        inTok = obj["message"]?.jsonObject?.get("usage")?.jsonObject?.get("input_tokens")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: inTok
                     }
                     "message_delta" -> {
-                        outTok = obj["usage"]?.jsonObject?.get("output_tokens")?.jsonPrimitive?.content?.toIntOrNull() ?: outTok
+                        outTok = obj["usage"]?.jsonObject?.get("output_tokens")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: outTok
                     }
                     "content_block_start" -> {
-                        val idx = obj["index"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                        val idx = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
                         val cb = obj["content_block"]?.jsonObject
-                        if (cb?.get("type")?.jsonPrimitive?.content == "tool_use") {
-                            val id = cb["id"]?.jsonPrimitive?.content ?: "tool_$idx"
-                            val name = cb["name"]?.jsonPrimitive?.content ?: ""
+                        if (cb?.get("type")?.jsonPrimitive?.contentOrNull == "tool_use") {
+                            val id = cb["id"]?.jsonPrimitive?.contentOrNull ?: "tool_$idx"
+                            val name = cb["name"]?.jsonPrimitive?.contentOrNull ?: ""
                             activeTools[idx] = Triple(id, name, StringBuilder())
                         }
                     }
                     "content_block_delta" -> {
-                        val idx = obj["index"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0
+                        val idx = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
                         val delta = obj["delta"]?.jsonObject ?: continue
-                        when (delta["type"]?.jsonPrimitive?.content) {
+                        when (delta["type"]?.jsonPrimitive?.contentOrNull) {
                             "text_delta" -> {
-                                val t = delta["text"]?.jsonPrimitive?.content ?: ""
+                                val t = delta["text"]?.jsonPrimitive?.contentOrNull ?: ""
                                 textAcc.append(t)
                                 onEvent(LlmStreamEvent.TextDelta(t))
                             }
                             "thinking_delta" -> {
-                                val th = delta["thinking"]?.jsonPrimitive?.content ?: ""
+                                val th = delta["thinking"]?.jsonPrimitive?.contentOrNull ?: ""
                                 thinkAcc.append(th)
                                 onEvent(LlmStreamEvent.ThinkingDelta(th))
                             }
                             "input_json_delta" -> {
-                                val partial = delta["partial_json"]?.jsonPrimitive?.content ?: ""
+                                val partial = delta["partial_json"]?.jsonPrimitive?.contentOrNull ?: ""
                                 activeTools[idx]?.third?.append(partial)
                             }
                         }
@@ -365,5 +456,45 @@ class LlmStreamingClient {
             inputTokens = inTok,
             outputTokens = outTok
         )
+    }
+
+    private fun extractHttpErrorMessage(body: String): String {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return "Empty error response"
+        val parsed = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
+        val msg = parsed?.get("error")?.let { err ->
+            if (err is JsonObject) err["message"]?.jsonPrimitive?.contentOrNull else err.jsonPrimitive.contentOrNull
+        } ?: parsed?.get("message")?.jsonPrimitive?.contentOrNull
+            ?: parsed?.get("detail")?.jsonPrimitive?.contentOrNull
+        return (msg ?: trimmed).take(300)
+    }
+
+    companion object {
+        fun resolveOpenAiChatUrl(rawBase: String): String {
+            val clean = rawBase.trim().trimEnd('/')
+            if (clean.endsWith("/chat/completions") || clean.endsWith("/responses") || clean.endsWith("/completions")) {
+                return clean
+            }
+            val path = runCatching { URI(clean).path.orEmpty().trimEnd('/') }.getOrDefault("")
+            return if (path.isEmpty()) "$clean/v1/chat/completions" else "$clean/chat/completions"
+        }
+
+        fun resolveAnthropicMessagesUrl(rawBase: String): String {
+            val clean = rawBase.trim().trimEnd('/')
+            if (clean.endsWith("/messages")) return clean
+            val path = runCatching { URI(clean).path.orEmpty().trimEnd('/') }.getOrDefault("")
+            return if (path.isEmpty()) "$clean/v1/messages" else "$clean/messages"
+        }
+
+        fun resolveModelsUrl(rawBase: String): String {
+            var clean = rawBase.trim().trimEnd('/')
+            clean = clean
+                .removeSuffix("/chat/completions")
+                .removeSuffix("/messages")
+                .trimEnd('/')
+            if (clean.endsWith("/models")) return clean
+            val path = runCatching { URI(clean).path.orEmpty().trimEnd('/') }.getOrDefault("")
+            return if (path.isEmpty()) "$clean/v1/models" else "$clean/models"
+        }
     }
 }
