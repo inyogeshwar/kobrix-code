@@ -32,12 +32,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,6 +92,8 @@ fun ChatsHomeScreen(
     onCreateSession: (folderName: String, projectName: String, copyFromWorkspace: String?) -> Unit,
     onRenameSession: (String, String) -> Unit,
     onDeleteSession: (String) -> Unit,
+    onShareSession: (ChatSessionSummary) -> Unit = {},
+    onExportSession: (ChatSessionSummary, Uri) -> Unit = { _, _ -> },
     onRefresh: () -> Unit,
     onOpenBrowser: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -100,6 +106,18 @@ fun ChatsHomeScreen(
     var showNewSessionModal by remember { mutableStateOf(false) }
     var showBackupSheet by remember { mutableStateOf(false) }
     var renamingSession by remember { mutableStateOf<ChatSessionSummary?>(null) }
+    var deletingSession by remember { mutableStateOf<ChatSessionSummary?>(null) }
+    var pendingExportSession by remember { mutableStateOf<ChatSessionSummary?>(null) }
+
+    val exportDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri: Uri? ->
+        val sess = pendingExportSession
+        pendingExportSession = null
+        if (uri != null && sess != null) {
+            onExportSession(sess, uri)
+        }
+    }
 
     val filtered = remember(sessions, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -266,7 +284,13 @@ fun ChatsHomeScreen(
                                 session = item,
                                 onClick = { onOpenSession(item) },
                                 onRename = { renamingSession = item },
-                                onDelete = { onDeleteSession(item.id) }
+                                onShare = { onShareSession(item) },
+                                onExport = {
+                                    pendingExportSession = item
+                                    val safeName = item.title.lowercase().replace(Regex("[^a-z0-9._-]+"), "").ifBlank { "session" }
+                                    exportDocLauncher.launch("$safeName.kobrixchat.zip")
+                                },
+                                onDelete = { deletingSession = item }
                             )
                         }
                     }
@@ -337,6 +361,29 @@ fun ChatsHomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { renamingSession = null }) {
+                    Text("Cancel", color = p.textSecondary)
+                }
+            }
+        )
+    }
+
+    deletingSession?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingSession = null },
+            containerColor = p.cardBg,
+            icon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = p.crimsonPrimary) },
+            title = { Text("Delete session?", fontWeight = FontWeight.Bold, color = p.textPrimary) },
+            text = { Text(target.title, color = p.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteSession(target.id)
+                    deletingSession = null
+                }) {
+                    Text("Delete", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingSession = null }) {
                     Text("Cancel", color = p.textSecondary)
                 }
             }
@@ -432,6 +479,8 @@ private fun SessionCard(
     session: ChatSessionSummary,
     onClick: () -> Unit,
     onRename: () -> Unit,
+    onShare: () -> Unit,
+    onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
     val p = LocalKobrixPalette.current
@@ -526,6 +575,7 @@ private fun SessionCard(
                     containerColor = p.cardBg
                 ) {
                     DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
                         text = { Text("Rename", color = p.textPrimary) },
                         onClick = {
                             menuExpanded = false
@@ -533,6 +583,23 @@ private fun SessionCard(
                         }
                     )
                     DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
+                        text = { Text("Share chat", color = p.textPrimary) },
+                        onClick = {
+                            menuExpanded = false
+                            onShare()
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
+                        text = { Text("Export to file", color = p.textPrimary) },
+                        onClick = {
+                            menuExpanded = false
+                            onExport()
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp)) },
                         text = { Text("Delete", color = p.crimsonPrimary) },
                         onClick = {
                             menuExpanded = false

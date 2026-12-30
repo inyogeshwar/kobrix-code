@@ -1,5 +1,8 @@
 package com.kobrix.code.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,14 +17,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -37,21 +39,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Restore
@@ -60,15 +66,23 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -88,6 +102,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,6 +123,7 @@ import com.kobrix.code.ui.theme.KobrixAuraBackground
 import com.kobrix.code.ui.theme.LocalKobrixPalette
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     session: ChatSessionSummary,
@@ -131,13 +147,29 @@ fun ChatScreen(
     onStop: () -> Unit,
     onApprove: (Boolean) -> Unit,
     onRevertDiff: (String, String) -> Unit,
-    onOpenPreview: (String) -> Unit
+    onOpenPreview: (String) -> Unit,
+    onAttachUri: (Uri) -> String = { "" }
 ) {
     val p = LocalKobrixPalette.current
     var input by remember { mutableStateOf("") }
     var showPlusTools by remember { mutableStateOf(false) }
+    var showStopConfirm by remember { mutableStateOf(false) }
+    var inspectedTool by remember { mutableStateOf<ToolExecutionItem?>(null) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val rel = onAttachUri(uri)
+            if (rel.isNotBlank()) input = (input.trim() + " [Attached image: $rel]").trim()
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val rel = onAttachUri(uri)
+            if (rel.isNotBlank()) input = (input.trim() + " [Attached file: $rel]").trim()
+        }
+    }
 
     val showScrollDown by remember {
         derivedStateOf {
@@ -240,21 +272,82 @@ fun ChatScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 24.dp, vertical = 14.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Spacer(Modifier.height(14.dp))
+                        KobrixEmblem(size = 48.dp, withRing = true)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "What do you want to build today?",
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = p.textPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Turn an idea into your next project.",
+                            fontSize = 13.5.sp,
+                            color = p.textMuted,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        val starters = listOf(
+                            "Explain this project" to "Explain this project",
+                            "Find and fix bugs" to "Find and fix bugs in this project",
+                            "Write tests for this code" to "Write tests for this code",
+                            "/init" to "/init"
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            starters.forEach { (label, promptText) ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { input = promptText },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = p.cardBg,
+                                    border = BorderStroke(1.dp, p.cardStroke)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = p.textPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = p.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Text(
                             text = "Model -> $activeModelId",
-                            fontSize = 13.5.sp,
+                            fontSize = 12.sp,
                             fontStyle = FontStyle.Italic,
                             color = p.textMuted
                         )
-                        Spacer(Modifier.weight(1f))
                     }
                 } else {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 52.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 58.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(messages, key = { it.id }) { msg ->
@@ -263,56 +356,58 @@ fun ChatScreen(
                             } else {
                                 AssistantTimelineTurn(
                                     msg = msg,
+                                    onInspectTool = { inspectedTool = it },
                                     onRevertDiff = onRevertDiff,
                                     onOpenPreview = onOpenPreview
                                 )
                             }
                         }
-                    }
-                }
-
-                // Floating Scroll-to-Bottom Button + Mascot sitting flush above composer
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 20.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (showScrollDown) {
-                        Surface(
-                            modifier = Modifier
-                                .padding(bottom = 16.dp)
-                                .size(38.dp)
-                                .clickable {
-                                    coroutineScope.launch {
-                                        listState.animateScrollToItem(messages.lastIndex)
-                                    }
-                                },
-                            shape = CircleShape,
-                            color = p.cardBg,
-                            border = BorderStroke(1.dp, p.cardStroke),
-                            shadowElevation = 6.dp
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Bottom", tint = p.textPrimary, modifier = Modifier.size(18.dp))
+                        if (isBusy) {
+                            item(key = "streaming_footer") {
+                                StreamingThinkingRow()
                             }
                         }
                     }
+                }
 
-                    if (showMascot) {
-                        Box(
-                            modifier = Modifier
-                                .offset(y = 14.dp)
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(p.crimsonSoft.copy(alpha = 0.72f), Color.Transparent)
-                                    ),
-                                    CircleShape
-                                )
-                        ) {
-                            KobrixMascot(state = mascotState, size = 76.dp)
+                // Centered Floating Scroll-to-Bottom Button (matches 245167.mp4 11:18)
+                if (showScrollDown) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                            .size(38.dp)
+                            .clickable {
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(messages.lastIndex)
+                                }
+                            },
+                        shape = CircleShape,
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        shadowElevation = 6.dp
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Bottom", tint = p.textPrimary, modifier = Modifier.size(18.dp))
                         }
+                    }
+                }
+
+                // Mascot sitting cleanly above right edge of composer
+                if (showMascot) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 20.dp)
+                            .offset(y = 14.dp)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(p.crimsonSoft.copy(alpha = 0.72f), Color.Transparent)
+                                ),
+                                CircleShape
+                            )
+                    ) {
+                        KobrixMascot(state = mascotState, size = 72.dp)
                     }
                 }
             }
@@ -386,16 +481,56 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // '+' Quick tools / slash button
-                        Surface(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clickable { showPlusTools = !showPlusTools },
-                            shape = CircleShape,
-                            color = p.cardElevated
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Tools", tint = p.textPrimary, modifier = Modifier.size(20.dp))
+                        // '+' Attach & Quick Tools Menu (matches 245167.mp4 11:13)
+                        Box {
+                            Surface(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clickable { showPlusTools = !showPlusTools },
+                                shape = CircleShape,
+                                color = p.cardElevated
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Tools", tint = p.textPrimary, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showPlusTools,
+                                onDismissRequest = { showPlusTools = false },
+                                containerColor = p.cardBg
+                            ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
+                                    text = { Text("Attach image", color = p.textPrimary) },
+                                    onClick = {
+                                        showPlusTools = false
+                                        imagePicker.launch("image/*")
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
+                                    text = { Text("Attach file / ZIP", color = p.textPrimary) },
+                                    onClick = {
+                                        showPlusTools = false
+                                        filePicker.launch(arrayOf("*/*"))
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
+                                    text = { Text("Browse workspace files", color = p.textPrimary) },
+                                    onClick = {
+                                        showPlusTools = false
+                                        onOpenFiles()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
+                                    text = { Text("Linux terminal", color = p.textPrimary) },
+                                    onClick = {
+                                        showPlusTools = false
+                                        onOpenShell()
+                                    }
+                                )
                             }
                         }
 
@@ -448,7 +583,7 @@ fun ChatScreen(
                                 .size(38.dp)
                                 .clickable {
                                     if (isBusy) {
-                                        onStop()
+                                        showStopConfirm = true
                                     } else if (canSend) {
                                         val prompt = input.trim()
                                         input = ""
@@ -472,6 +607,89 @@ fun ChatScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showStopConfirm) {
+        AlertDialog(
+            onDismissRequest = { showStopConfirm = false },
+            containerColor = p.cardBg,
+            title = { Text("Do you want to stop?", fontWeight = FontWeight.Bold, color = p.textPrimary) },
+            text = { Text("The agent is still working on this response.", color = p.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showStopConfirm = false
+                    onStop()
+                }) { Text("Yes, stop", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStopConfirm = false }) { Text("No, keep going", color = p.textPrimary) }
+            }
+        )
+    }
+
+    inspectedTool?.let { te ->
+        ModalBottomSheet(
+            onDismissRequest = { inspectedTool = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = p.bgCanvas,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = when (te.toolName) {
+                        "run_shell" -> "Terminal command"
+                        "read_file", "list_files" -> "Read files"
+                        "grep_search" -> "Find files"
+                        else -> te.toolName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                    },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = p.textPrimary
+                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = p.cardBg,
+                    border = BorderStroke(1.dp, p.cardStroke),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("INPUT", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = p.crimsonPrimary)
+                        Spacer(Modifier.height(4.dp))
+                        Text(te.argumentsPreview, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = p.textPrimary)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = p.darkTerminalBg,
+                    border = BorderStroke(1.dp, p.darkTerminalBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    ) {
+                        Text("OUTPUT", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = p.emeraldBadge)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = te.outputPreview.ifBlank { "(no output)" },
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = Color(0xFFE5E7EB)
+                        )
                     }
                 }
             }
@@ -505,81 +723,46 @@ private fun UserPillBubble(text: String) {
 @Composable
 private fun AssistantTimelineTurn(
     msg: ChatMessageUi,
+    onInspectTool: (ToolExecutionItem) -> Unit,
     onRevertDiff: (String, String) -> Unit,
     onOpenPreview: (String) -> Unit
 ) {
     val p = LocalKobrixPalette.current
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var vote by remember { mutableStateOf(0) } // 1 = up, -1 = down
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // Brand Header Node on the rail (matches 244190.mp4 03:44)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                modifier = Modifier.size(30.dp),
-                shape = CircleShape,
-                color = p.cardBg,
-                border = BorderStroke(1.5.dp, p.crimsonPrimary.copy(alpha = 0.65f))
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    KobrixEmblem(size = 19.dp)
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Kobrix",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = p.textPrimary
-                )
-                if (msg.isStreaming) {
-                    Text(
-                        text = "Working on it...",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = p.crimsonPrimary
-                    )
-                }
-            }
-        }
-
-        // Thinking Node
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Collapsible 1-line Thinking Pill (no rail clutter, scrollable cap when expanded)
         if (msg.thinking.isNotBlank() || (msg.isStreaming && msg.text.isEmpty() && msg.toolExecutions.isEmpty())) {
-            TimelineRailNode {
-                ThinkingTimelineCard(
-                    thinking = msg.thinking,
-                    durationMs = msg.thinkingDurationMs,
-                    isStreaming = msg.isStreaming && msg.text.isEmpty()
-                )
-            }
+            ThinkingTimelineCard(
+                thinking = msg.thinking,
+                durationMs = msg.thinkingDurationMs,
+                isStreaming = msg.isStreaming && msg.text.isEmpty()
+            )
         }
 
-        // Tool Execution Nodes
+        // Clean Clozed Tool Cards (tap any card to inspect INPUT / OUTPUT bottom sheet)
         msg.toolExecutions.forEach { te ->
-            TimelineRailNode {
-                when (te.toolName) {
-                    "load_skill" -> SkillTimelineCard(te)
-                    "run_shell" -> CommandTimelineCard(te)
-                    "read_file", "list_files" -> ReadingFilesTimelinePill(te)
-                    "browser" -> BrowserTimelineCard(te = te, onWatchLive = { onOpenPreview("") })
-                    else -> GeneralToolTimelineCard(te, onRevertDiff, onOpenPreview)
-                }
+            when (te.toolName) {
+                "load_skill" -> Box(modifier = Modifier.clickable { onInspectTool(te) }) { SkillTimelineCard(te) }
+                "run_shell" -> Box(modifier = Modifier.clickable { onInspectTool(te) }) { CommandTimelineCard(te) }
+                "read_file", "list_files", "grep_search" -> Box(modifier = Modifier.clickable { onInspectTool(te) }) { ReadingFilesTimelinePill(te) }
+                "browser" -> BrowserTimelineCard(te = te, onWatchLive = { onOpenPreview("") })
+                else -> GeneralToolTimelineCard(te, onRevertDiff, onOpenPreview)
             }
         }
 
-        // Assistant Final Markdown Answer
+        // Assistant Final Markdown Answer (Editorial Serif body matching Clozed)
         if (msg.text.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
             MarkdownText(
                 markdown = msg.text,
-                modifier = Modifier.padding(start = 6.dp, end = 4.dp)
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
             )
-            Spacer(Modifier.height(6.dp))
             Row(
-                modifier = Modifier.padding(start = 6.dp),
+                modifier = Modifier.padding(start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Icon(
                     if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
@@ -591,6 +774,22 @@ private fun AssistantTimelineTurn(
                             clipboard.setText(AnnotatedString(msg.text))
                             copied = true
                         }
+                )
+                Icon(
+                    Icons.Rounded.ThumbUp,
+                    contentDescription = "Helpful",
+                    tint = if (vote == 1) p.crimsonPrimary else p.textMuted,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .clickable { vote = if (vote == 1) 0 else 1 }
+                )
+                Icon(
+                    Icons.Rounded.ThumbDown,
+                    contentDescription = "Needs improvement",
+                    tint = if (vote == -1) p.crimsonPrimary else p.textMuted,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .clickable { vote = if (vote == -1) 0 else -1 }
                 )
                 if (msg.modelTag.isNotBlank()) {
                     Text(
@@ -614,41 +813,37 @@ private fun AssistantTimelineTurn(
 }
 
 @Composable
-private fun TimelineRailNode(content: @Composable () -> Unit) {
+private fun StreamingThinkingRow() {
     val p = LocalKobrixPalette.current
+    val inf = rememberInfiniteTransition(label = "dots")
+    val phase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        label = "dotPhase"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Left vertical crimson rail + dot
-        Box(
-            modifier = Modifier
-                .width(26.dp)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(2.dp)
-                    .fillMaxHeight()
-                    .background(p.crimsonRail.copy(alpha = 0.28f))
-            )
-            Box(
-                modifier = Modifier
-                    .padding(top = 18.dp)
-                    .size(8.dp)
-                    .background(p.crimsonRail, CircleShape)
-            )
+        KobrixEmblem(size = 26.dp, withRing = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(3) { idx ->
+                val active = phase.toInt() == idx
+                Box(
+                    modifier = Modifier
+                        .size(if (active) 7.dp else 5.5.dp)
+                        .background(
+                            if (active) p.crimsonPrimary else p.crimsonPrimary.copy(alpha = 0.35f),
+                            CircleShape
+                        )
+                )
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .padding(top = 6.dp, bottom = 4.dp)
-        ) {
-            content()
-        }
+        Text("Thinking...", fontSize = 13.sp, color = p.textMuted, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -696,13 +891,20 @@ private fun ThinkingTimelineCard(
                 )
             }
             AnimatedVisibility(visible = expanded && thinking.isNotBlank()) {
-                Text(
-                    text = thinking,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = p.textSecondary,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 10.dp)
+                ) {
+                    Text(
+                        text = thinking,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = p.textSecondary
+                    )
+                }
             }
         }
     }

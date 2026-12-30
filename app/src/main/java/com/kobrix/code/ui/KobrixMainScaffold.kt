@@ -54,6 +54,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val agentMode by vm.agentMode.collectAsState()
     val reasoningEffort by vm.reasoningEffort.collectAsState()
     val darkTheme by vm.darkTheme.collectAsState()
+    val themeMode by vm.themeMode.collectAsState()
+    val dynamicColor by vm.dynamicColor.collectAsState()
     val accentPreset by vm.accentPreset.collectAsState()
     val showMascot by vm.showMascot.collectAsState()
     val autoApproveSafe by vm.autoApproveSafe.collectAsState()
@@ -61,6 +63,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val executionTarget by vm.executionTarget.collectAsState()
     val openCodeSummary by vm.openCodeSummary.collectAsState()
     val sshProfile by vm.sshProfile.collectAsState()
+    val sshProfiles by vm.sshProfiles.collectAsState()
     val sshConnected by vm.sshConnected.collectAsState()
     val sshStatus by vm.sshStatus.collectAsState()
     val pendingApproval by vm.pendingApproval.collectAsState()
@@ -120,6 +123,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         },
                         onRenameSession = { id, title -> vm.renameSession(id, title) },
                         onDeleteSession = { vm.deleteSession(it) },
+                        onShareSession = { vm.shareSessionTranscript(it) },
+                        onExportSession = { sess, uri -> vm.exportSessionZip(sess, uri) },
                         onRefresh = { vm.refreshSessionsAndFiles() },
                         onOpenBrowser = { vm.openPreview("kobrix://newtab") },
                         onOpenSettings = { vm.navigateTo(KobrixDestination.SETTINGS) },
@@ -152,7 +157,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onStop = { vm.stopAgent() },
                         onApprove = { vm.resolveApproval(it) },
                         onRevertDiff = { execId, path -> vm.revertDiff(execId, path) },
-                        onOpenPreview = { vm.openPreview(it) }
+                        onOpenPreview = { vm.openPreview(it) },
+                        onAttachUri = { uri -> vm.importUriToWorkspace(uri) }
                     )
                 }
 
@@ -162,6 +168,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         activeWorkspacePath = vm.activeWorkspaceDir().absolutePath,
                         executionTarget = executionTarget,
                         darkTheme = darkTheme,
+                        themeMode = themeMode,
+                        dynamicColor = dynamicColor,
                         accentPreset = accentPreset,
                         showMascot = showMascot,
                         autoApproveSafe = autoApproveSafe,
@@ -170,6 +178,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         mcpServers = mcpServers,
                         openCodeSummary = openCodeSummary,
                         sshProfile = sshProfile,
+                        sshProfiles = sshProfiles,
                         sshConnected = sshConnected,
                         sshStatus = sshStatus,
                         onBack = { vm.navigateBack() },
@@ -177,6 +186,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onOpenBrowser = { vm.openPreview("kobrix://newtab") },
                         onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
                         onToggleDarkTheme = { vm.setDarkTheme(it) },
+                        onSelectThemeMode = { vm.setThemeMode(it) },
+                        onToggleDynamicColor = { vm.setDynamicColor(it) },
                         onSelectAccentPreset = { vm.setAccentPreset(it) },
                         onToggleShowMascot = { vm.setShowMascot(it) },
                         onToggleAutoApprove = { vm.setAutoApproveSafe(it) },
@@ -190,6 +201,10 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onTestMcp = { vm.testMcpServer(it) },
                         onAddMcp = { n, u, d -> vm.addMcpServer(n, u, d) },
                         onConnectSsh = { vm.connectSsh(it) },
+                        onSaveSshHost = { vm.saveSshHost(it) },
+                        onTestSshHost = { vm.testSshHost(it) },
+                        onDuplicateSshHost = { vm.duplicateSshHost(it) },
+                        onDeleteSshHost = { vm.deleteSshHost(it) },
                         onDisconnectSsh = { vm.disconnectSsh() }
                     )
                 }
@@ -199,17 +214,19 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         configuredProviders = configuredProviders,
                         allCatalogProviders = providers,
                         fetchStatusByProvider = fetchStatusByProvider,
+                        selectedProviderId = selectedProviderId,
                         getApiKey = { vm.getApiKey(it) },
                         getBaseUrl = { vm.getBaseUrl(it) },
                         onBack = { vm.navigateBack() },
                         onToggleProvider = { id, enabled -> vm.toggleConfiguredProvider(id, enabled) },
-                        onSaveProviderCredentials = { id, name, url, kind, key ->
-                            vm.saveProviderCredentials(id, name, url, kind, key)
+                        onSaveProviderCredentials = { id, name, url, kind, key, csv ->
+                            vm.saveProviderCredentials(id, name, url, kind, key, csv)
                         },
-                        onAddCustomProvider = { name, url, kind, key ->
-                            vm.addCustomProvider(name, url, kind, key)
+                        onAddCustomProvider = { name, url, kind, key, csv ->
+                            vm.addCustomProvider(name, url, kind, key, csv)
                         },
                         onFetchModels = { vm.fetchModelsForProvider(it) },
+                        onMoveFallbackPriority = { id, delta -> vm.moveFallbackPriority(id, delta) },
                         onDeleteProvider = { vm.deleteConfiguredProvider(it) },
                         onActivateFromCatalog = { vm.activateCatalogProvider(it) }
                     )

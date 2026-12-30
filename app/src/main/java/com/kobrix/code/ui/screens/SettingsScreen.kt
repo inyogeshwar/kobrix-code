@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
@@ -77,7 +78,7 @@ import com.kobrix.code.ui.theme.KobrixAuraBackground
 import com.kobrix.code.ui.theme.LocalKobrixPalette
 
 private enum class SettingsDetailTopic {
-    NONE, PERMISSIONS, SKILLS_MCP, CLI_AGENT, LINUX_TOOLS, APP_GAME_BUILD, REVERSE_ENGINEERING, APPEARANCE, ABOUT
+    NONE, PERMISSIONS, SKILLS_MCP, CLI_AGENT, LINUX_TOOLS, APP_GAME_BUILD, REVERSE_ENGINEERING, SSH_MANAGER, APPEARANCE, ABOUT
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +88,8 @@ fun SettingsScreen(
     activeWorkspacePath: String,
     executionTarget: ExecutionTarget,
     darkTheme: Boolean,
+    themeMode: String = "light",
+    dynamicColor: Boolean = false,
     accentPreset: AccentPreset,
     showMascot: Boolean,
     autoApproveSafe: Boolean,
@@ -95,6 +98,7 @@ fun SettingsScreen(
     mcpServers: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
     sshProfile: SshProfile,
+    sshProfiles: List<SshProfile> = emptyList(),
     sshConnected: Boolean,
     sshStatus: String,
     onBack: () -> Unit,
@@ -102,6 +106,8 @@ fun SettingsScreen(
     onOpenBrowser: () -> Unit,
     onOpenShell: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeMode: (String) -> Unit = {},
+    onToggleDynamicColor: (Boolean) -> Unit = {},
     onSelectAccentPreset: (AccentPreset) -> Unit,
     onToggleShowMascot: (Boolean) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
@@ -115,6 +121,10 @@ fun SettingsScreen(
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
     onConnectSsh: (SshProfile) -> Unit,
+    onSaveSshHost: (SshProfile) -> Unit = {},
+    onTestSshHost: (SshProfile) -> Unit = {},
+    onDuplicateSshHost: (SshProfile) -> Unit = {},
+    onDeleteSshHost: (String) -> Unit = {},
     onDisconnectSsh: () -> Unit
 ) {
     val p = LocalKobrixPalette.current
@@ -228,9 +238,16 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
+                            icon = Icons.Rounded.Dns,
+                            title = "Remote servers (SSH)",
+                            subtitle = "VPS hosts, groups, terminal, AI chat (${sshProfiles.size})...",
+                            onClick = { activeTopic = SettingsDetailTopic.SSH_MANAGER }
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
                             icon = Icons.Rounded.Palette,
                             title = "Appearance",
-                            subtitle = "${accentPreset.label}, dynamic color, AI mascot...",
+                            subtitle = "${themeMode.replaceFirstChar { it.uppercase() }}, ${accentPreset.label}, mascot...",
                             onClick = { activeTopic = SettingsDetailTopic.APPEARANCE }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
@@ -261,6 +278,8 @@ fun SettingsScreen(
                 activeWorkspacePath = activeWorkspacePath,
                 executionTarget = executionTarget,
                 darkTheme = darkTheme,
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
                 accentPreset = accentPreset,
                 showMascot = showMascot,
                 autoApproveSafe = autoApproveSafe,
@@ -269,9 +288,12 @@ fun SettingsScreen(
                 mcpServers = mcpServers,
                 openCodeSummary = openCodeSummary,
                 sshProfile = sshProfile,
+                sshProfiles = sshProfiles,
                 sshConnected = sshConnected,
                 sshStatus = sshStatus,
                 onToggleDarkTheme = onToggleDarkTheme,
+                onSelectThemeMode = onSelectThemeMode,
+                onToggleDynamicColor = onToggleDynamicColor,
                 onSelectAccentPreset = onSelectAccentPreset,
                 onToggleShowMascot = onToggleShowMascot,
                 onToggleAutoApprove = onToggleAutoApprove,
@@ -289,6 +311,10 @@ fun SettingsScreen(
                 onTestMcp = onTestMcp,
                 onAddMcp = onAddMcp,
                 onConnectSsh = onConnectSsh,
+                onSaveSshHost = onSaveSshHost,
+                onTestSshHost = onTestSshHost,
+                onDuplicateSshHost = onDuplicateSshHost,
+                onDeleteSshHost = onDeleteSshHost,
                 onDisconnectSsh = onDisconnectSsh
             )
         }
@@ -347,6 +373,8 @@ private fun SettingsTopicSheetContent(
     activeWorkspacePath: String,
     executionTarget: ExecutionTarget,
     darkTheme: Boolean,
+    themeMode: String,
+    dynamicColor: Boolean,
     accentPreset: AccentPreset,
     showMascot: Boolean,
     autoApproveSafe: Boolean,
@@ -355,9 +383,12 @@ private fun SettingsTopicSheetContent(
     mcpServers: List<McpServerConfig>,
     openCodeSummary: OpenCodeConfigSummary,
     sshProfile: SshProfile,
+    sshProfiles: List<SshProfile>,
     sshConnected: Boolean,
     sshStatus: String,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeMode: (String) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
     onSelectAccentPreset: (AccentPreset) -> Unit,
     onToggleShowMascot: (Boolean) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
@@ -372,12 +403,19 @@ private fun SettingsTopicSheetContent(
     onTestMcp: (String) -> Unit,
     onAddMcp: (String, String, String) -> Unit,
     onConnectSsh: (SshProfile) -> Unit,
+    onSaveSshHost: (SshProfile) -> Unit,
+    onTestSshHost: (SshProfile) -> Unit,
+    onDuplicateSshHost: (SshProfile) -> Unit,
+    onDeleteSshHost: (String) -> Unit,
     onDisconnectSsh: () -> Unit
 ) {
     val p = LocalKobrixPalette.current
     var showAddMcp by remember { mutableStateOf(false) }
     var showAddSkill by remember { mutableStateOf(false) }
     var viewingSkill by remember { mutableStateOf<WorkspaceSkill?>(null) }
+    var sshQuery by remember { mutableStateOf("") }
+    var editingHost by remember { mutableStateOf<SshProfile?>(null) }
+    var actionHost by remember { mutableStateOf<SshProfile?>(null) }
 
     Column(
         modifier = Modifier
@@ -638,10 +676,113 @@ private fun SettingsTopicSheetContent(
                 }
             }
 
+            SettingsDetailTopic.SSH_MANAGER -> {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Remote servers (SSH)", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary, modifier = Modifier.weight(1f))
+                    Button(
+                        onClick = { editingHost = SshProfile(id = "") },
+                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add", color = Color.White, fontSize = 12.5.sp)
+                    }
+                }
+                OutlinedTextField(
+                    value = sshQuery,
+                    onValueChange = { sshQuery = it },
+                    placeholder = { Text("Search hosts") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(sshStatus, fontSize = 12.sp, color = if (sshConnected) p.emeraldBadge else p.crimsonPrimary)
+                val filteredHosts = remember(sshProfiles, sshQuery) {
+                    val q = sshQuery.trim().lowercase()
+                    if (q.isEmpty()) sshProfiles else sshProfiles.filter {
+                        it.label.lowercase().contains(q) || it.host.lowercase().contains(q) || it.group.lowercase().contains(q)
+                    }
+                }
+                if (filteredHosts.isEmpty()) {
+                    Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("No hosts yet", fontWeight = FontWeight.Bold, color = p.textPrimary)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Tap + Add to save your VPS or PC SSH host.", fontSize = 12.5.sp, color = p.textMuted)
+                        }
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(250.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filteredHosts, key = { it.id }) { h ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable { actionHost = h },
+                                shape = RoundedCornerShape(18.dp),
+                                color = p.cardBg,
+                                border = BorderStroke(1.dp, p.cardStroke)
+                            ) {
+                                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = RoundedCornerShape(12.dp), color = p.crimsonSoft, modifier = Modifier.size(38.dp)) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Rounded.Dns, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(20.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(h.label.ifBlank { h.host }, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                            if (h.group.isNotBlank()) {
+                                                Surface(shape = CircleShape, color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {
+                                                    Text(h.group, fontSize = 10.sp, color = p.textSecondary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp))
+                                                }
+                                            }
+                                        }
+                                        Text("${h.username}@${h.host}:${h.port}", fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = p.textMuted)
+                                    }
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             SettingsDetailTopic.APPEARANCE -> {
                 Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Theme", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
+                                val selected = themeMode == mode
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) p.crimsonSoft else p.cardElevated,
+                                    border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectThemeMode(mode) }
+                                ) {
+                                    Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = if (selected) "✓ $label" else label,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) p.crimsonPrimary else p.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Dynamic color", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Material You colors from your wallpaper (Android 12+)", fontSize = 12.sp, color = p.textMuted)
+                            }
+                            Switch(checked = dynamicColor, onCheckedChange = onToggleDynamicColor)
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
                         Text("Theme Color Preset", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AccentPreset.entries.forEach { preset ->
@@ -668,16 +809,8 @@ private fun SettingsTopicSheetContent(
                         HorizontalDivider(color = p.dividerHairline)
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Dark Studio Mode", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                Text("Switch between light blush and dark charcoal", fontSize = 12.sp, color = p.textMuted)
-                            }
-                            Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
-                        }
-                        HorizontalDivider(color = p.dividerHairline)
-                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
                                 Text("AI Mascot Companion", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                Text("Show animated chibi coder above message bar", fontSize = 12.sp, color = p.textMuted)
+                                Text("Show chibi developer above message bar", fontSize = 12.sp, color = p.textMuted)
                             }
                             Switch(checked = showMascot, onCheckedChange = onToggleShowMascot)
                         }
@@ -689,12 +822,12 @@ private fun SettingsTopicSheetContent(
                 Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kobrix Code · Phone-First AI Agent", fontWeight = FontWeight.Bold, color = p.textPrimary)
-                        Text("Workspace: $activeWorkspace", fontSize = 13.sp, color = p.textSecondary)
-                        Text(activeWorkspacePath, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = p.textMuted)
+                        Text("Kobrix Code · v1.3.0", fontWeight = FontWeight.Bold, color = p.textPrimary)
+                        Text("AI coding agent and game creator that runs on your phone.", fontSize = 12.5.sp, color = p.textSecondary)
+                        Text("Workspace ($activeWorkspace): $activeWorkspacePath", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
                         HorizontalDivider(color = p.dividerHairline)
                         Text("Execution target: ${executionTarget.label}", fontSize = 13.sp, color = p.textSecondary)
-                        Text("Kobrix CLI: Native Phone + PRoot Runtime", fontSize = 12.sp, color = p.textMuted)
+                        Text("Kobrix CLI: Native Phone + Ubuntu 24.04 PRoot", fontSize = 12.sp, color = p.textMuted)
                         Text("SSH Remote: $sshStatus", fontSize = 12.sp, color = p.textMuted)
                         if (sshConnected) {
                             OutlinedButton(
@@ -777,6 +910,92 @@ private fun SettingsTopicSheetContent(
             confirmButton = {
                 TextButton(onClick = { viewingSkill = null }) { Text("Close", color = p.crimsonPrimary) }
             }
+        )
+    }
+
+    actionHost?.let { host ->
+        AlertDialog(
+            onDismissRequest = { actionHost = null },
+            containerColor = p.cardBg,
+            title = { Text(host.label.ifBlank { host.host }, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${host.username}@${host.host}:${host.port}", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = p.textMuted)
+                    TextButton(onClick = { actionHost = null; onConnectSsh(host); onOpenShell() }) {
+                        Text("Open terminal", color = p.textPrimary)
+                    }
+                    TextButton(onClick = { actionHost = null; onConnectSsh(host) }) {
+                        Text("AI chat on this server", color = p.textPrimary)
+                    }
+                    TextButton(onClick = { actionHost = null; onTestSshHost(host) }) {
+                        Text("Test connection", color = p.crimsonPrimary)
+                    }
+                    TextButton(onClick = { actionHost = null; editingHost = host }) {
+                        Text("Edit", color = p.textPrimary)
+                    }
+                    TextButton(onClick = { actionHost = null; onDuplicateSshHost(host) }) {
+                        Text("Duplicate", color = p.textPrimary)
+                    }
+                    TextButton(onClick = { actionHost = null; onDeleteSshHost(host.id) }) {
+                        Text("Delete", color = p.crimsonPrimary)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { actionHost = null }) { Text("Close") }
+            }
+        )
+    }
+
+    editingHost?.let { host ->
+        var label by remember(host.id) { mutableStateOf(host.label) }
+        var addr by remember(host.id) { mutableStateOf(host.host) }
+        var user by remember(host.id) { mutableStateOf(host.username) }
+        var port by remember(host.id) { mutableStateOf(host.port.toString()) }
+        var pw by remember(host.id) { mutableStateOf(host.password) }
+        var privKey by remember(host.id) { mutableStateOf(host.privateKey) }
+        var group by remember(host.id) { mutableStateOf(host.group) }
+        var startup by remember(host.id) { mutableStateOf(host.startupCommand) }
+        var folder by remember(host.id) { mutableStateOf(host.remoteWorkspace) }
+        AlertDialog(
+            onDismissRequest = { editingHost = null },
+            containerColor = p.cardBg,
+            title = { Text(if (host.id.isBlank()) "Add host" else "Edit host", fontWeight = FontWeight.Bold) },
+            text = {
+                LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Label") }, singleLine = true)
+                        OutlinedTextField(value = addr, onValueChange = { addr = it }, label = { Text("Address (IP or domain)") }, singleLine = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.weight(1.4f))
+                            OutlinedTextField(value = port, onValueChange = { port = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.weight(0.8f))
+                        }
+                        OutlinedTextField(value = pw, onValueChange = { pw = it }, label = { Text("Password") }, singleLine = true)
+                        OutlinedTextField(value = privKey, onValueChange = { privKey = it }, label = { Text("Private key (optional, paste)") }, maxLines = 3)
+                        OutlinedTextField(value = group, onValueChange = { group = it }, label = { Text("Group (optional)") }, singleLine = true)
+                        OutlinedTextField(value = startup, onValueChange = { startup = it }, label = { Text("Startup command (optional)") }, singleLine = true)
+                        OutlinedTextField(value = folder, onValueChange = { folder = it }, label = { Text("AI project folder on server") }, singleLine = true)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val saved = host.copy(
+                        label = label.trim().ifBlank { addr.trim() },
+                        host = addr.trim(),
+                        username = user.trim(),
+                        port = port.toIntOrNull() ?: 22,
+                        password = pw,
+                        privateKey = privKey,
+                        group = group.trim(),
+                        startupCommand = startup.trim(),
+                        remoteWorkspace = folder.trim().ifBlank { "." }
+                    )
+                    if (saved.host.isNotBlank()) onSaveSshHost(saved)
+                    editingHost = null
+                }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { editingHost = null }) { Text("Cancel") } }
         )
     }
 }

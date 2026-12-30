@@ -1,6 +1,9 @@
 package com.kobrix.code.ui
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kobrix.code.KobrixApp
@@ -111,11 +114,20 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val _sshProfile = MutableStateFlow(repo.loadSshProfile())
     val sshProfile: StateFlow<SshProfile> = _sshProfile.asStateFlow()
 
+    private val _sshProfiles = MutableStateFlow(repo.loadSshProfiles())
+    val sshProfiles: StateFlow<List<SshProfile>> = _sshProfiles.asStateFlow()
+
     private val _sshConnected = MutableStateFlow(false)
     val sshConnected: StateFlow<Boolean> = _sshConnected.asStateFlow()
 
     private val _sshStatus = MutableStateFlow("Optional — configure for VPS/PC control")
     val sshStatus: StateFlow<String> = _sshStatus.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(repo.getThemeMode())
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    private val _dynamicColor = MutableStateFlow(repo.isDynamicColor())
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
     private val _openCodeSummary = MutableStateFlow(OpenCodeWorkspaceLoader.load(workspace.activeDir(), app))
     val openCodeSummary: StateFlow<OpenCodeConfigSummary> = _openCodeSummary.asStateFlow()
@@ -304,6 +316,21 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     fun setDarkTheme(dark: Boolean) {
         _darkTheme.value = dark
         repo.setDarkTheme(dark)
+        _themeMode.value = if (dark) "dark" else "light"
+    }
+
+    fun setThemeMode(mode: String) {
+        _themeMode.value = mode
+        repo.setThemeMode(mode)
+        when (mode) {
+            "dark" -> _darkTheme.value = true
+            "light" -> _darkTheme.value = false
+        }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        _dynamicColor.value = enabled
+        repo.setDynamicColor(enabled)
     }
 
     fun setAccentPreset(preset: AccentPreset) {
@@ -455,35 +482,56 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveProviderCredentials(id: String, name: String, baseUrl: String, kind: String, apiKey: String) {
+    fun saveProviderCredentials(id: String, name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String = "") {
         repo.setApiKey(id, apiKey)
         repo.setCustomBaseUrl(id, baseUrl)
         _configuredProviders.update { list ->
             list.map {
-                if (it.id == id) it.copy(name = name, baseUrl = baseUrl, kind = kind) else it
+                if (it.id == id) it.copy(name = name, baseUrl = baseUrl, kind = kind, customModelsCsv = customModelsCsv) else it
             }
         }
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
     }
 
-    fun addCustomProvider(name: String, baseUrl: String, kind: String, apiKey: String) {
+    fun addCustomProvider(name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String = "") {
         val id = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "custom-${System.currentTimeMillis()}" }
         val cleanUrl = baseUrl.trim().trimEnd('/')
+        val firstCsvModel = customModelsCsv.split(',').map { it.trim() }.firstOrNull { it.isNotBlank() } ?: "default-model"
+        val parsedModels = customModelsCsv.split(',').map { it.trim() }.filter { it.isNotBlank() }.map { mid ->
+            AiModelSpec(mid, mid, 128000, true, 0.0, 0.0, 0.0, 0.0, 8192)
+        }
         val entry = ConfiguredProviderEntry(
             id = id,
             name = name.trim(),
             baseUrl = cleanUrl,
             kind = kind,
             isCustom = true,
-            enabled = true
+            enabled = true,
+            fetchedModels = parsedModels,
+            customModelsCsv = customModelsCsv
         )
         repo.setApiKey(id, apiKey)
         repo.setCustomBaseUrl(id, cleanUrl)
         _configuredProviders.update { list -> listOf(entry) + list.filterNot { it.id == id } }
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
-        selectProviderAndModel(id, "default-model")
+        selectProviderAndModel(id, firstCsvModel)
+    }
+
+    fun moveFallbackPriority(id: String, delta: Int) {
+        _configuredProviders.update { list ->
+            val enabledList = list.filter { it.enabled }.toMutableList()
+            val idx = enabledList.indexOfFirst { it.id == id }
+            if (idx < 0) return@update list
+            val targetIdx = (idx + delta).coerceIn(0, enabledList.lastIndex)
+            if (idx == targetIdx) return@update list
+            val moved = enabledList.removeAt(idx)
+            enabledList.add(targetIdx, moved)
+            val disabledList = list.filterNot { it.enabled }
+            enabledList + disabledList
+        }
+        repo.saveConfiguredProviders(_configuredProviders.value)
     }
 
     fun deleteConfiguredProvider(id: String) {
@@ -603,7 +651,14 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                     ) {
                         selectProviderAndModel(providerId, fetched.first().id)
                     }
-                    _fetchStatusByProvider.update { it + (providerId to "Loaded ${fetched.size} live models") }
+                    _fetchStatusByProvider.update {
+                        val styleLabel = when {
+                            kind.equals("anthropic", true) -> "Anthropic"
+                            kind.equals("responses", true) -> "Response"
+                            else -> "Chat"
+                        }
+                        it + (providerId to "✓ ${fetched.size} models · Supports: $styleLabel · key accepted")
+                    }
                 }
             }.onFailure { err ->
                 _fetchStatusByProvider.update { it + (providerId to "Fetch error: ${err.message}") }
@@ -632,6 +687,101 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         _currentFolder.value = ""
         _openedFilePath.value = null
         refreshFiles()
+    }
+
+    fun testSshHost(profile: SshProfile) {
+        _sshStatus.value = "Testing ${profile.host}…"
+        viewModelScope.launch {
+            ssh.testConnection(profile).onSuccess { banner ->
+                _sshStatus.value = "✓ OK: ${banner.lines().firstOrNull() ?: profile.host}"
+            }.onFailure { err ->
+                _sshStatus.value = "Test failed: ${err.message}"
+            }
+        }
+    }
+
+    fun saveSshHost(profile: SshProfile) {
+        val normalized = if (profile.id.isBlank()) profile.copy(id = UUID.randomUUID().toString()) else profile
+        repo.saveSshProfile(normalized)
+        _sshProfile.value = normalized
+        _sshProfiles.update { list ->
+            (list.filterNot { it.id == normalized.id } + normalized).sortedBy { it.label.ifBlank { it.host }.lowercase() }
+        }
+        repo.saveSshProfiles(_sshProfiles.value)
+    }
+
+    fun duplicateSshHost(profile: SshProfile) {
+        val copy = profile.copy(
+            id = UUID.randomUUID().toString(),
+            label = "${profile.label.ifBlank { profile.host }} copy"
+        )
+        saveSshHost(copy)
+    }
+
+    fun deleteSshHost(id: String) {
+        _sshProfiles.update { list -> list.filterNot { it.id == id } }
+        repo.saveSshProfiles(_sshProfiles.value)
+    }
+
+    fun importUriToWorkspace(uri: Uri): String = runCatching {
+        var displayName = "attachment_${System.currentTimeMillis()}"
+        app.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && c.moveToFirst()) {
+                displayName = c.getString(idx).orEmpty().ifBlank { displayName }
+            }
+        }
+        val cleanName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val rel = "attachments/$cleanName"
+        val dest = workspace.resolveSafe(rel)
+        dest.parentFile?.mkdirs()
+        app.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { out -> input.copyTo(out) }
+        }
+        refreshFiles()
+        rel
+    }.getOrDefault("")
+
+    fun shareSessionTranscript(session: ChatSessionSummary) {
+        val msgs = repo.loadSessionMessages(session.id)
+        val md = buildString {
+            appendLine("# ${session.title}")
+            appendLine("Workspace: ${session.workspaceName} · Model: ${session.modelId}\n")
+            msgs.forEach { m ->
+                appendLine("### ${if (m.role == MessageRole.USER) "User" else "Kobrix"}")
+                appendLine(m.text)
+                appendLine()
+            }
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Kobrix Code Chat: ${session.title}")
+            putExtra(Intent.EXTRA_TEXT, md)
+        }
+        val chooser = Intent.createChooser(intent, "Share chat via").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        app.startActivity(chooser)
+    }
+
+    fun exportSessionZip(session: ChatSessionSummary, destUri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val msgs = repo.loadSessionMessages(session.id)
+                app.contentResolver.openOutputStream(destUri)?.use { os ->
+                    java.util.zip.ZipOutputStream(os).use { zos ->
+                        zos.putNextEntry(java.util.zip.ZipEntry("session.json"))
+                        zos.write(kotlinx.serialization.json.Json.encodeToString(ChatSessionSummary.serializer(), session).toByteArray())
+                        zos.closeEntry()
+                        zos.putNextEntry(java.util.zip.ZipEntry("messages.json"))
+                        zos.write(kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(com.kobrix.code.core.model.ChatMessageUi.serializer()), msgs).toByteArray())
+                        zos.closeEntry()
+                    }
+                }
+            }.onSuccess {
+                _backupStatus.value = "Exported ${session.title}.kobrixchat.zip"
+            }.onFailure { err ->
+                _backupStatus.value = "Export failed: ${err.message}"
+            }
+        }
     }
 
     fun saveCustomSkill(name: String, description: String, body: String) {

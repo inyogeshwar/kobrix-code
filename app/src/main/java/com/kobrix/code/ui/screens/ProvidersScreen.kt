@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -63,13 +65,15 @@ fun ProvidersScreen(
     configuredProviders: List<ConfiguredProviderEntry>,
     allCatalogProviders: List<AiProviderSpec>,
     fetchStatusByProvider: Map<String, String>,
+    selectedProviderId: String = "",
     getApiKey: (String) -> String,
     getBaseUrl: (String) -> String,
     onBack: () -> Unit,
     onToggleProvider: (String, Boolean) -> Unit,
-    onSaveProviderCredentials: (id: String, name: String, baseUrl: String, kind: String, apiKey: String) -> Unit,
-    onAddCustomProvider: (name: String, baseUrl: String, kind: String, apiKey: String) -> Unit,
+    onSaveProviderCredentials: (id: String, name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String) -> Unit,
+    onAddCustomProvider: (name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String) -> Unit,
     onFetchModels: (String) -> Unit,
+    onMoveFallbackPriority: (String, Int) -> Unit = { _, _ -> },
     onDeleteProvider: (String) -> Unit,
     onActivateFromCatalog: (AiProviderSpec) -> Unit
 ) {
@@ -155,9 +159,16 @@ fun ProvidersScreen(
 
             // Configured Provider Cards
             items(configuredProviders, key = { it.id }) { entry ->
-                val hasKey = getApiKey(entry.id).isNotBlank()
+                val rawKey = getApiKey(entry.id)
+                val hasKey = rawKey.isNotBlank()
+                val maskedKey = if (rawKey.length > 8) "${rawKey.take(5)}...${rawKey.takeLast(4)}" else if (hasKey) "••••" else ""
                 val effectiveUrl = getBaseUrl(entry.id).ifBlank { entry.baseUrl }
                 val fetchMsg = fetchStatusByProvider[entry.id]
+                val styleLabel = when {
+                    entry.kind.equals("anthropic", true) -> "Anthropic"
+                    entry.kind.equals("responses", true) -> "Response"
+                    else -> "Chat"
+                }
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -204,8 +215,12 @@ fun ProvidersScreen(
                                 }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = "${if (entry.isCustom) "Custom" else entry.kind.replaceFirstChar { it.uppercase() }} · $effectiveUrl",
-                                    fontSize = 12.5.sp,
+                                    text = buildString {
+                                        append(if (entry.isCustom) "Custom ($styleLabel)" else styleLabel)
+                                        if (maskedKey.isNotEmpty()) append(" · Key: $maskedKey")
+                                        else append(" · $effectiveUrl")
+                                    },
+                                    fontSize = 12.sp,
                                     color = p.textMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -215,12 +230,11 @@ fun ProvidersScreen(
 
                         if (!fetchMsg.isNullOrBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            Text(fetchMsg, fontSize = 11.5.sp, color = p.crimsonPrimary)
+                            Text(fetchMsg, fontSize = 11.5.sp, color = if (fetchMsg.startsWith("✓")) p.emeraldBadge else p.crimsonPrimary)
                         }
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Action Row matching Batch 3 Image 2 (Toggle + OFF/ON + Keys + Fetch models + Edit + Delete)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -237,8 +251,12 @@ fun ProvidersScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (entry.enabled) "ON" else "OFF",
-                                fontSize = 12.5.sp,
+                                text = when {
+                                    entry.enabled && entry.id == selectedProviderId -> "ON · in use"
+                                    entry.enabled -> "ON"
+                                    else -> "OFF"
+                                },
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (entry.enabled) p.crimsonPrimary else p.textMuted
                             )
@@ -272,6 +290,58 @@ fun ProvidersScreen(
 
                             IconButton(onClick = { onDeleteProvider(entry.id) }, modifier = Modifier.size(34.dp)) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Auto-switch (Fallback order) matching Clozed 244186.mp4 05:05
+            val enabledFallback = configuredProviders.filter { it.enabled }
+            if (enabledFallback.size >= 2) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Auto-switch (Fallback order)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = p.textPrimary)
+                            Text(
+                                "If the active provider hits a 429 rate limit or quota error, Kobrix automatically switches in this order.",
+                                fontSize = 12.sp,
+                                color = p.textMuted
+                            )
+                            enabledFallback.forEachIndexed { idx, entry ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = p.cardElevated,
+                                    border = BorderStroke(1.dp, p.cardStroke)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("#${idx + 1}", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = p.crimsonPrimary)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(entry.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = p.textPrimary, modifier = Modifier.weight(1f))
+                                        IconButton(
+                                            onClick = { onMoveFallbackPriority(entry.id, -1) },
+                                            enabled = idx > 0,
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = if (idx > 0) p.textPrimary else p.textMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { onMoveFallbackPriority(entry.id, 1) },
+                                            enabled = idx < enabledFallback.lastIndex,
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = if (idx < enabledFallback.lastIndex) p.textPrimary else p.textMuted, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -351,6 +421,7 @@ fun ProvidersScreen(
         var name by remember { mutableStateOf("") }
         var baseUrl by remember { mutableStateOf("https://") }
         var apiKey by remember { mutableStateOf("") }
+        var customModelsCsv by remember { mutableStateOf("") }
         var kind by remember { mutableStateOf("openai") }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
@@ -359,32 +430,40 @@ fun ProvidersScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Provider name") }, singleLine = true)
-                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Base URL (OpenAI / Anthropic)") }, singleLine = true)
-                    OutlinedTextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        label = { Text("API Key") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("openai" to "OpenAI API", "anthropic" to "Anthropic API").forEach { (k, label) ->
+                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Base URL") }, singleLine = true)
+                    Text("API style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("openai" to "Chat", "responses" to "Response", "anthropic" to "Anthropic").forEach { (k, label) ->
                             Surface(
                                 shape = CircleShape,
                                 color = if (kind == k) p.crimsonSoft else p.cardElevated,
                                 border = BorderStroke(1.dp, if (kind == k) p.crimsonPrimary else p.cardStroke),
                                 modifier = Modifier.clickable { kind = k }
                             ) {
-                                Text(label, fontSize = 12.sp, color = p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                Text(label, fontSize = 12.sp, color = if (kind == k) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                             }
                         }
                     }
+                    OutlinedTextField(
+                        value = customModelsCsv,
+                        onValueChange = { customModelsCsv = it },
+                        label = { Text("Model IDs (comma separated)") },
+                        placeholder = { Text("e.g. gpt-4o, deepseek-chat") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        label = { Text("API Key (optional)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (name.isNotBlank() && baseUrl.isNotBlank()) {
-                        onAddCustomProvider(name.trim(), baseUrl.trim(), kind, apiKey.trim())
+                        onAddCustomProvider(name.trim(), baseUrl.trim(), kind, apiKey.trim(), customModelsCsv.trim())
                     }
                     showAddDialog = false
                 }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
@@ -411,7 +490,7 @@ fun ProvidersScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onSaveProviderCredentials(entry.id, entry.name, entry.baseUrl, entry.kind, keyDraft.trim())
+                    onSaveProviderCredentials(entry.id, entry.name, getBaseUrl(entry.id).ifBlank { entry.baseUrl }, entry.kind, keyDraft.trim(), entry.customModelsCsv)
                     editingKeysFor = null
                 }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
             },
@@ -422,19 +501,66 @@ fun ProvidersScreen(
     editingEndpointFor?.let { entry ->
         var nameDraft by remember(entry.id) { mutableStateOf(entry.name) }
         var urlDraft by remember(entry.id) { mutableStateOf(getBaseUrl(entry.id).ifBlank { entry.baseUrl }) }
+        var kindDraft by remember(entry.id) { mutableStateOf(entry.kind) }
+        var modelsCsvDraft by remember(entry.id) { mutableStateOf(entry.customModelsCsv) }
+        var keyDraft by remember(entry.id) { mutableStateOf(getApiKey(entry.id)) }
+        val checkStatus = fetchStatusByProvider[entry.id]
         AlertDialog(
             onDismissRequest = { editingEndpointFor = null },
             containerColor = p.cardBg,
-            title = { Text("Edit ${entry.name}", fontWeight = FontWeight.Bold) },
+            title = { Text("Provider edit · ${entry.name}", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = nameDraft, onValueChange = { nameDraft = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(value = urlDraft, onValueChange = { urlDraft = it }, label = { Text("Base URL") }, singleLine = true)
+                    Text("API style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("openai" to "Chat", "responses" to "Response", "anthropic" to "Anthropic").forEach { (k, label) ->
+                            Surface(
+                                shape = CircleShape,
+                                color = if (kindDraft == k) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (kindDraft == k) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.clickable { kindDraft = k }
+                            ) {
+                                Text(label, fontSize = 12.sp, color = if (kindDraft == k) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = modelsCsvDraft,
+                        onValueChange = { modelsCsvDraft = it },
+                        label = { Text("Model IDs (comma separated)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("API Key") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = p.crimsonSoft,
+                        modifier = Modifier.clickable {
+                            onSaveProviderCredentials(entry.id, nameDraft.trim(), urlDraft.trim(), kindDraft, keyDraft.trim(), modelsCsvDraft.trim())
+                            onFetchModels(entry.id)
+                        }
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Fetch models & check", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.crimsonPrimary)
+                        }
+                    }
+                    if (!checkStatus.isNullOrBlank()) {
+                        Text(checkStatus, fontSize = 11.5.sp, color = if (checkStatus.startsWith("✓")) p.emeraldBadge else p.crimsonPrimary)
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onSaveProviderCredentials(entry.id, nameDraft.trim(), urlDraft.trim(), entry.kind, getApiKey(entry.id))
+                    onSaveProviderCredentials(entry.id, nameDraft.trim(), urlDraft.trim(), kindDraft, keyDraft.trim(), modelsCsvDraft.trim())
                     editingEndpointFor = null
                 }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
             },
