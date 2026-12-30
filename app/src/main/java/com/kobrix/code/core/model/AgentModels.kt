@@ -3,9 +3,10 @@ package com.kobrix.code.core.model
 import kotlinx.serialization.Serializable
 
 enum class AgentMode(val label: String, val badge: String, val description: String) {
-    PLAN("Plan", "PLAN", "Read-only exploration & architecture planning"),
-    AGENT("Build", "BUILD", "Full autonomous read, write, diff & shell tools"),
-    VERIFY("Test", "TEST", "Inspect, test, and audit changes before shipping")
+    PLAN("Plan", "PLAN", "Read-only exploration, architecture & task planning"),
+    AGENT("Build", "BUILD", "Full autonomous read, write, patch, shell & subagents"),
+    DEBUG("Debug", "DEBUG", "Systematic root-cause diagnosis, logs & surgical fixes"),
+    VERIFY("Test", "TEST", "Inspect diffs, run tests & audit before shipping")
 }
 
 enum class ReasoningEffort(val label: String, val recommended: Boolean = false) {
@@ -109,6 +110,12 @@ data class PendingApproval(
     val reason: String
 )
 
+data class PendingQuestion(
+    val id: String,
+    val question: String,
+    val options: List<String> = emptyList()
+)
+
 enum class MessageRole {
     USER, ASSISTANT, SYSTEM
 }
@@ -205,6 +212,12 @@ data class BrowserExtensionItem(
 )
 
 @Serializable
+data class McpToolInfo(
+    val name: String,
+    val description: String = ""
+)
+
+@Serializable
 data class McpServerConfig(
     val id: String,
     val name: String,
@@ -213,7 +226,38 @@ data class McpServerConfig(
     val enabled: Boolean = true,
     val authHeader: String = "",
     val lastStatus: String = "Idle",
-    val discoveredTools: List<String> = emptyList()
+    val discoveredTools: List<String> = emptyList(),
+    val toolSchemas: List<McpToolInfo> = emptyList()
+)
+
+enum class AgentStepStatus(val symbol: String) {
+    PENDING("○"),
+    IN_PROGRESS("◐"),
+    DONE("✓"),
+    SKIPPED("—"),
+    FAILED("✕")
+}
+
+@Serializable
+data class AgentStepItem(
+    val title: String,
+    val status: AgentStepStatus = AgentStepStatus.PENDING
+)
+
+enum class SubagentStatus {
+    RUNNING, DONE, ERROR, KILLED
+}
+
+@Serializable
+data class SubagentState(
+    val id: String,
+    val typeName: String,
+    val role: String,
+    val status: SubagentStatus = SubagentStatus.RUNNING,
+    val summary: String = "",
+    val output: String = "",
+    val startedAtMs: Long = System.currentTimeMillis(),
+    val finishedAtMs: Long? = null
 )
 
 data class ToolchainItem(

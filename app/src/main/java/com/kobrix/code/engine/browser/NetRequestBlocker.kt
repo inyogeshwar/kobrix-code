@@ -7,7 +7,7 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Ported from AgentMT (`NetRequestBlocker.kt`):
+ * Kobrix Browser Engine (`NetRequestBlocker.kt`):
  * On-device network request blocker supporting:
  * 1. Curated built-in 45+ Ad & Tracker domains + same-registrable-host protection, and
  * 2. Chrome MV3 `declarative_net_request` (`rule_resources`) JSON rulesets from unpacked `.crx`/`.zip` extensions.

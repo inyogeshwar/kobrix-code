@@ -84,8 +84,8 @@ import com.kobrix.code.engine.core.PermissionRule
 import com.kobrix.code.core.model.McpServerConfig
 import com.kobrix.code.core.model.ToolchainItem
 import com.kobrix.code.engine.ExecutionTarget
-import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
-import com.kobrix.code.engine.opencode.WorkspaceSkill
+import com.kobrix.code.engine.workspace.KobrixConfigSummary
+import com.kobrix.code.engine.workspace.WorkspaceSkill
 import com.kobrix.code.engine.ssh.SshProfile
 import com.kobrix.code.ui.theme.KobrixAuraBackground
 import com.kobrix.code.ui.theme.LocalKobrixPalette
@@ -111,7 +111,7 @@ fun SettingsScreen(
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     connectorPresets: List<McpServerConfig> = emptyList(),
-    openCodeSummary: OpenCodeConfigSummary,
+    workspaceConfig: KobrixConfigSummary,
     sshProfile: SshProfile,
     sshProfiles: List<SshProfile> = emptyList(),
     sshConnected: Boolean,
@@ -210,7 +210,7 @@ fun SettingsScreen(
                         SettingsMenuRow(
                             icon = Icons.Rounded.Extension,
                             title = "Plugins, skills & connectors",
-                            subtitle = "${openCodeSummary.plugins.size} plugins · ${openCodeSummary.skills.size} skills · ${openCodeSummary.agents.size} agents · ${mcpServers.size} MCP",
+                            subtitle = "${workspaceConfig.plugins.size} plugins · ${workspaceConfig.skills.size} skills · ${workspaceConfig.agents.size} agents · ${mcpServers.size} MCP",
                             onClick = { activeTopic = SettingsDetailTopic.SKILLS_MCP }
                         )
                     }
@@ -312,7 +312,7 @@ fun SettingsScreen(
                 toolchains = toolchains,
                 mcpServers = mcpServers,
                 connectorPresets = connectorPresets,
-                openCodeSummary = openCodeSummary,
+                workspaceConfig = workspaceConfig,
                 sshProfile = sshProfile,
                 sshProfiles = sshProfiles,
                 sshConnected = sshConnected,
@@ -418,7 +418,7 @@ private fun SettingsTopicSheetContent(
     toolchains: List<ToolchainItem>,
     mcpServers: List<McpServerConfig>,
     connectorPresets: List<McpServerConfig>,
-    openCodeSummary: OpenCodeConfigSummary,
+    workspaceConfig: KobrixConfigSummary,
     sshProfile: SshProfile,
     sshProfiles: List<SshProfile>,
     sshConnected: Boolean,
@@ -506,7 +506,7 @@ private fun SettingsTopicSheetContent(
                         }
                     }
 
-                    // Permission Rules (matches Clozed 7002-7004)
+                    // Permission Rules
                     Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("PERMISSION RULES", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = p.crimsonPrimary)
@@ -543,7 +543,7 @@ private fun SettingsTopicSheetContent(
                         }
                     }
 
-                    // Background Work & Voice (matches Clozed 7005-7007)
+                    // Background Work & Voice
                     val notifAllowed = remember { NotificationManagerCompat.from(context).areNotificationsEnabled() }
                     val storageAllowed = remember {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
@@ -609,9 +609,9 @@ private fun SettingsTopicSheetContent(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(
-                        "plugins" to "Plugins (${openCodeSummary.plugins.size})",
-                        "skills" to "Skills (${openCodeSummary.skills.size})",
-                        "agents" to "Agents (${openCodeSummary.agents.size})",
+                        "plugins" to "Plugins (${workspaceConfig.plugins.size})",
+                        "skills" to "Skills (${workspaceConfig.skills.size})",
+                        "agents" to "Agents (${workspaceConfig.agents.size})",
                         "mcp" to "MCP (${mcpServers.size})"
                     ).forEach { (key, label) ->
                         val active = sectionTab == key
@@ -646,7 +646,7 @@ private fun SettingsTopicSheetContent(
                                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Workspace Customization Sync", fontWeight = FontWeight.SemiBold, color = p.textPrimary, fontSize = 13.5.sp)
-                                        Text("${openCodeSummary.rules.size} active rules · ${openCodeSummary.commands.size} slash commands", fontSize = 11.5.sp, color = p.textMuted)
+                                        Text("${workspaceConfig.rules.size} active rules · ${workspaceConfig.commands.size} slash commands", fontSize = 11.5.sp, color = p.textMuted)
                                     }
                                     Button(
                                         onClick = onCreateStarterSkills,
@@ -657,7 +657,7 @@ private fun SettingsTopicSheetContent(
                                 }
                             }
                         }
-                        items(openCodeSummary.plugins, key = { it.id }) { pl ->
+                        items(workspaceConfig.plugins, key = { it.id }) { pl ->
                             Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -688,7 +688,7 @@ private fun SettingsTopicSheetContent(
                         }
                     }
                     if (sectionTab == "skills") {
-                        items(openCodeSummary.skills, key = { it.sourcePath }) { sk ->
+                        items(workspaceConfig.skills, key = { it.sourcePath }) { sk ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth().clickable { viewingSkill = sk },
                                 shape = RoundedCornerShape(16.dp),
@@ -716,7 +716,7 @@ private fun SettingsTopicSheetContent(
                         }
                     }
                     if (sectionTab == "agents") {
-                        items(openCodeSummary.agents, key = { it.name }) { ag ->
+                        items(workspaceConfig.agents, key = { it.name }) { ag ->
                             Surface(shape = RoundedCornerShape(16.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

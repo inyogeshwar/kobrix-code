@@ -250,7 +250,7 @@ class PRootSandboxManager(private val context: Context) {
         }
     }
 
-    suspend fun exec(command: String, workspaceDir: File): String = withContext(Dispatchers.IO) {
+    suspend fun exec(command: String, workspaceDir: File, timeoutSec: Long = 90L): String = withContext(Dispatchers.IO) {
         if (isUbuntuReady()) {
             val nativeDir = File(context.applicationInfo.nativeLibraryDir)
             if (File(nativeDir, "libproot.so").exists() || File(nativeDir, "libuproot.so").exists()) {
@@ -262,24 +262,73 @@ class PRootSandboxManager(private val context: Context) {
                         workDir = workspaceDir,
                         bindWorkspace = workspaceDir
                     )
-                    val out = proc.inputStream.bufferedReader().readText()
-                    val exit = proc.waitFor()
-                    if (out.isBlank()) "[exit $exit]" else if (exit == 0) out.trimEnd() else "${out.trimEnd()}\n[exit $exit]"
-                }.getOrElse { "PRoot error: ${it.message}\n${execDirectSh(command, workspaceDir)}" }
+                    collectProcessWithTimeout(proc, timeoutSec)
+                }.getOrElse { "PRoot error: ${it.message}\n${execDirectSh(command, workspaceDir, timeoutSec)}" }
             }
         }
-        execDirectSh(command, workspaceDir)
+        execDirectSh(command, workspaceDir, timeoutSec)
     }
 
-    private fun execDirectSh(command: String, workspaceDir: File): String {
+    fun startBackground(command: String, workspaceDir: File): Process {
+        if (isUbuntuReady()) {
+            val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+            if (File(nativeDir, "libproot.so").exists() || File(nativeDir, "libuproot.so").exists()) {
+                ensureRuntimeConfig()
+                return buildGuestProcess(
+                    useUproot = preferUproot,
+                    command = command,
+                    workDir = workspaceDir,
+                    bindWorkspace = workspaceDir
+                )
+            }
+        }
         val pb = ProcessBuilder("/system/bin/sh", "-c", command)
             .directory(workspaceDir)
             .redirectErrorStream(true)
         pb.environment()["HOME"] = workspaceDir.absolutePath
-        val proc = pb.start()
-        val out = proc.inputStream.bufferedReader().readText()
-        val exit = proc.waitFor()
-        return if (out.isBlank()) "[exit $exit]" else if (exit == 0) out.trimEnd() else "${out.trimEnd()}\n[exit $exit]"
+        return pb.start()
+    }
+
+    private fun collectProcessWithTimeout(proc: Process, timeoutSec: Long): String {
+        val output = StringBuilder()
+        val readerThread = Thread {
+            runCatching {
+                proc.inputStream.bufferedReader().use { r ->
+                    val buf = CharArray(4096)
+                    while (true) {
+                        val n = r.read(buf)
+                        if (n <= 0) break
+                        if (output.length < 250_000) {
+                            output.append(buf, 0, n)
+                        }
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        val finished = proc.waitFor(timeoutSec.coerceIn(5L, 600L), TimeUnit.SECONDS)
+        if (!finished) {
+            proc.destroyForcibly()
+            readerThread.join(1000)
+            val partial = output.toString().trimEnd()
+            return if (partial.isBlank()) {
+                "[timed out after ${timeoutSec}s — use start_background for long-running servers/builds]"
+            } else {
+                "$partial\n\n[timed out after ${timeoutSec}s — use start_background for long-running servers/builds]"
+            }
+        }
+        readerThread.join(1500)
+        val exit = proc.exitValue()
+        val text = output.toString().trimEnd()
+        return if (text.isBlank()) "[exit $exit]" else if (exit == 0) text else "$text\n[exit $exit]"
+    }
+
+    private fun execDirectSh(command: String, workspaceDir: File, timeoutSec: Long = 90L): String {
+        val pb = ProcessBuilder("/system/bin/sh", "-c", command)
+            .directory(workspaceDir)
+            .redirectErrorStream(true)
+        pb.environment()["HOME"] = workspaceDir.absolutePath
+        return collectProcessWithTimeout(pb.start(), timeoutSec)
     }
 
     private fun ensureRuntimeConfig() {

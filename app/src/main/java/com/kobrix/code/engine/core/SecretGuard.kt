@@ -6,7 +6,7 @@ import org.json.JSONObject
 import kotlin.math.ln
 
 /**
- * Ported from AgentMT core (SecretGuard):
+ * Kobrix Core (`SecretGuard.kt`):
  * Keeps pasted API keys and tokens out of LLM prompts & transcripts using `{{secret:name}}`
  * placeholders stored encrypted on-device, resolving them only inside local tool execution
  * and redacting secrets from all tool outputs before returning to chat or logs.

@@ -19,9 +19,9 @@ data class ChromeInstallResult(
 )
 
 /**
- * Ported from AgentMT (`ChromeExtInstaller.kt`):
- * Installs real Chrome Web Store extensions (.crx URL or 32-char ID), unpacked/packed .zip packages,
- * and .user.js scripts into Kobrix Chrome Browser, extracting MV3 DNR rules + content_scripts + CSS
+ * Kobrix Browser Engine (`ChromeExtInstaller.kt`):
+ * Installs Chrome Web Store extensions (.crx URL or 32-char ID), unpacked/packed .zip packages,
+ * and .user.js scripts into Kobrix Browser, extracting MV3 DNR rules + content_scripts + CSS
  * and injecting a lightweight `window.chrome` (runtime, storage.local/sync, i18n) + `GM_addStyle` shim.
  */
 object ChromeExtInstaller {

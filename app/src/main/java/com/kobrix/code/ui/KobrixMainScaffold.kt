@@ -64,7 +64,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val autoApproveSafe by vm.autoApproveSafe.collectAsState()
     val doneVoiceEnabled by vm.doneVoiceEnabled.collectAsState()
     val executionTarget by vm.executionTarget.collectAsState()
-    val openCodeSummary by vm.openCodeSummary.collectAsState()
+    val workspaceConfig by vm.workspaceConfig.collectAsState()
     val sshProfile by vm.sshProfile.collectAsState()
     val sshProfiles by vm.sshProfiles.collectAsState()
     val permissionRules by vm.permissionRules.collectAsState()
@@ -154,7 +154,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         showMascot = showMascot,
                         pendingApproval = pendingApproval,
                         pendingQuestion = pendingQuestion,
-                        customCommands = openCodeSummary.commands,
+                        customCommands = workspaceConfig.commands,
                         onBackToChats = { vm.navigateBack() },
                         onOpenFiles = { vm.navigateTo(KobrixDestination.FILES) },
                         onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
@@ -188,7 +188,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         toolchains = toolchains,
                         mcpServers = mcpServers,
                         connectorPresets = vm.connectorPresets(),
-                        openCodeSummary = openCodeSummary,
+                        workspaceConfig = workspaceConfig,
                         sshProfile = sshProfile,
                         sshProfiles = sshProfiles,
                         sshConnected = sshConnected,

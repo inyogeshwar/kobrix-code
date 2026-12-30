@@ -1,4 +1,4 @@
-package com.kobrix.code.engine.opencode
+package com.kobrix.code.engine.workspace
 
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -18,21 +18,21 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 @Serializable
-data class OpenCodeServerProfile(
+data class KobrixBridgeProfile(
     val serverUrl: String = "http://127.0.0.1:4096",
     val password: String = ""
 )
 
-data class OpenCodeRemoteSession(
+data class KobrixRemoteSession(
     val id: String,
     val title: String
 )
 
 /**
- * Optional client for connecting to an external OpenCode server (`opencode serve --port 4096`).
- * Uses OpenCode's exact Basic auth (`opencode:<password>`) and `/api/...` + SSE `/api/event` endpoints.
+ * Optional client for connecting Kobrix Mobile to a local or VPS Kobrix Bridge server
+ * (`:4096`) via REST + SSE (`/api/event`).
  */
-class OpenCodeServerClient {
+class KobrixBridgeClient {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val client = OkHttpClient.Builder()
@@ -40,15 +40,15 @@ class OpenCodeServerClient {
         .readTimeout(180, TimeUnit.SECONDS)
         .build()
 
-    suspend fun ping(profile: OpenCodeServerProfile): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun ping(profile: KobrixBridgeProfile): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val raw = get(profile, "/api/info")
             val obj = json.parseToJsonElement(raw).jsonObject
-            "OpenCode v${obj["version"]?.jsonPrimitive?.content ?: "?"}"
+            "Kobrix Bridge v${obj["version"]?.jsonPrimitive?.content ?: "?"}"
         }
     }
 
-    suspend fun listSessions(profile: OpenCodeServerProfile): Result<List<OpenCodeRemoteSession>> = withContext(Dispatchers.IO) {
+    suspend fun listSessions(profile: KobrixBridgeProfile): Result<List<KobrixRemoteSession>> = withContext(Dispatchers.IO) {
         runCatching {
             val raw = get(profile, "/api/session?limit=30&order=desc")
             val arr = json.parseToJsonElement(raw).jsonArray
@@ -56,12 +56,12 @@ class OpenCodeServerClient {
                 val o = el.jsonObject
                 val id = o["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
                 val title = o["title"]?.jsonPrimitive?.content ?: id
-                OpenCodeRemoteSession(id, title)
+                KobrixRemoteSession(id, title)
             }
         }
     }
 
-    suspend fun createSession(profile: OpenCodeServerProfile, title: String = "Kobrix Mobile"): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun createSession(profile: KobrixBridgeProfile, title: String = "Kobrix Mobile"): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val body = buildJsonObject { put("title", title) }
             val raw = post(profile, "/api/session", body)
@@ -70,7 +70,7 @@ class OpenCodeServerClient {
     }
 
     suspend fun sendPromptAndStream(
-        profile: OpenCodeServerProfile,
+        profile: KobrixBridgeProfile,
         sessionId: String,
         promptText: String,
         onDelta: suspend (String) -> Unit
@@ -110,7 +110,7 @@ class OpenCodeServerClient {
         }
     }
 
-    private fun fetchLastAssistantMessage(profile: OpenCodeServerProfile, sessionId: String): String {
+    private fun fetchLastAssistantMessage(profile: KobrixBridgeProfile, sessionId: String): String {
         val raw = get(profile, "/api/session/$sessionId/message?order=desc&limit=5")
         val arr = runCatching { json.parseToJsonElement(raw).jsonArray }.getOrNull() ?: return raw.take(500)
         for (el in arr) {
@@ -119,10 +119,10 @@ class OpenCodeServerClient {
                 return o["text"]?.jsonPrimitive?.content ?: o["content"]?.jsonPrimitive?.content ?: o.toString()
             }
         }
-        return "Prompt sent to OpenCode server (session $sessionId)."
+        return "Prompt sent to Kobrix Bridge server (session $sessionId)."
     }
 
-    private fun get(profile: OpenCodeServerProfile, path: String): String {
+    private fun get(profile: KobrixBridgeProfile, path: String): String {
         val req = buildRequest(profile, path).get().build()
         client.newCall(req).execute().use { resp ->
             val body = resp.body?.string() ?: ""
@@ -131,7 +131,7 @@ class OpenCodeServerClient {
         }
     }
 
-    private fun post(profile: OpenCodeServerProfile, path: String, jsonBody: JsonObject): String {
+    private fun post(profile: KobrixBridgeProfile, path: String, jsonBody: JsonObject): String {
         val req = buildRequest(profile, path)
             .post(jsonBody.toString().toRequestBody("application/json".toMediaType()))
             .build()
@@ -142,7 +142,7 @@ class OpenCodeServerClient {
         }
     }
 
-    private fun buildRequest(profile: OpenCodeServerProfile, path: String): Request.Builder {
+    private fun buildRequest(profile: KobrixBridgeProfile, path: String): Request.Builder {
         val base = profile.serverUrl.trim().trimEnd('/').let {
             if (it.startsWith("http://") || it.startsWith("https://")) it else "http://$it"
         }
@@ -150,9 +150,9 @@ class OpenCodeServerClient {
             .url("$base$path")
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
-            .header("User-Agent", "kobrix-opencode/1.0")
+            .header("User-Agent", "kobrix-bridge/1.0")
         if (profile.password.isNotBlank()) {
-            val creds = Base64.encodeToString("opencode:${profile.password}".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            val creds = Base64.encodeToString("kobrix:${profile.password}".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
             builder.header("Authorization", "Basic $creds")
         }
         return builder

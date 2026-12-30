@@ -122,6 +122,164 @@ class WorkspaceManager(private val context: Context) {
         return computeDiff(relativePath, oldContent, newContent, canRevert = true)
     }
 
+    fun editBatchWithCheckpoint(
+        checkpointId: String,
+        relativePath: String,
+        edits: List<Pair<String, String>>
+    ): DiffStats {
+        val f = resolveSafe(relativePath)
+        require(f.exists() && f.isFile) { "File not found: $relativePath" }
+        val oldContent = f.readText()
+        var working = oldContent
+        edits.forEachIndexed { idx, (target, replacement) ->
+            require(target.isNotEmpty()) { "Edit #${idx + 1} has empty target in $relativePath" }
+            require(working.contains(target)) { "Edit #${idx + 1} target not found in $relativePath: ${target.take(80)}" }
+            working = working.replaceFirst(target, replacement)
+        }
+        saveCheckpoint(checkpointId, relativePath, existed = true, oldContent = oldContent)
+        f.writeText(working)
+        return computeDiff(relativePath, oldContent, working, canRevert = true)
+    }
+
+    fun deleteWithCheckpoint(checkpointId: String, relativePath: String): DiffStats {
+        val f = resolveSafe(relativePath)
+        require(f.exists() && f.isFile) { "File not found: $relativePath" }
+        val oldContent = f.readText()
+        saveCheckpoint(checkpointId, relativePath, existed = true, oldContent = oldContent)
+        f.delete()
+        return computeDiff(relativePath, oldContent, "", canRevert = true)
+    }
+
+    fun moveWithCheckpoint(checkpointId: String, fromPath: String, toPath: String): DiffStats {
+        val src = resolveSafe(fromPath)
+        require(src.exists() && src.isFile) { "Source file not found: $fromPath" }
+        val dst = resolveSafe(toPath)
+        val oldSrc = src.readText()
+        val dstExisted = dst.exists() && dst.isFile
+        val oldDst = if (dstExisted) dst.readText() else ""
+        saveCheckpoint(checkpointId, fromPath, existed = true, oldContent = oldSrc)
+        saveCheckpoint(checkpointId, toPath, existed = dstExisted, oldContent = oldDst)
+        dst.parentFile?.mkdirs()
+        dst.writeText(oldSrc)
+        src.delete()
+        return computeDiff(toPath, oldDst, oldSrc, canRevert = true)
+    }
+
+    /**
+     * Fuzzy replacement fallback inspired by Cline / Aider / Kilo Code:
+     * tries exact match first, then normalized line-ending / trimmed-trailing-space line block match.
+     */
+    fun editSmartWithCheckpoint(
+        checkpointId: String,
+        relativePath: String,
+        target: String,
+        replacement: String
+    ): DiffStats {
+        val f = resolveSafe(relativePath)
+        require(f.exists() && f.isFile) { "File not found: $relativePath" }
+        val oldContent = f.readText()
+        val newContent = if (oldContent.contains(target)) {
+            oldContent.replaceFirst(target, replacement)
+        } else {
+            replaceWithLineFallback(oldContent, target, replacement)
+                ?: error("Target snippet not found in $relativePath")
+        }
+        saveCheckpoint(checkpointId, relativePath, existed = true, oldContent = oldContent)
+        f.writeText(newContent)
+        return computeDiff(relativePath, oldContent, newContent, canRevert = true)
+    }
+
+    private fun replaceWithLineFallback(source: String, target: String, replacement: String): String? {
+        val srcLines = source.replace("\r\n", "\n").lines()
+        val tgtLines = target.replace("\r\n", "\n").lines()
+        if (tgtLines.isEmpty() || tgtLines.size > srcLines.size) return null
+        // Match ignoring trailing whitespace per line
+        for (start in 0..(srcLines.size - tgtLines.size)) {
+            var matched = true
+            for (j in tgtLines.indices) {
+                if (srcLines[start + j].trimEnd() != tgtLines[j].trimEnd()) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) {
+                val before = srcLines.subList(0, start)
+                val after = srcLines.subList(start + tgtLines.size, srcLines.size)
+                val repLines = replacement.replace("\r\n", "\n").lines()
+                return (before + repLines + after).joinToString("\n")
+            }
+        }
+        // Match ignoring leading & trailing indentation if unique
+        val trimmedMatches = mutableListOf<Int>()
+        for (start in 0..(srcLines.size - tgtLines.size)) {
+            var matched = true
+            for (j in tgtLines.indices) {
+                if (srcLines[start + j].trim() != tgtLines[j].trim()) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) trimmedMatches += start
+        }
+        if (trimmedMatches.size == 1) {
+            val start = trimmedMatches.first()
+            val before = srcLines.subList(0, start)
+            val after = srcLines.subList(start + tgtLines.size, srcLines.size)
+            val repLines = replacement.replace("\r\n", "\n").lines()
+            return (before + repLines + after).joinToString("\n")
+        }
+        return null
+    }
+
+    fun listTree(subPath: String = "", maxDepth: Int = 3, maxEntries: Int = 160): List<String> {
+        val base = if (subPath.isBlank()) activeDir() else resolveSafe(subPath)
+        if (!base.exists() || !base.isDirectory) return emptyList()
+        val rootPath = activeDir().canonicalPath
+        val out = mutableListOf<String>()
+        fun walk(dir: File, depth: Int) {
+            if (depth > maxDepth || out.size >= maxEntries) return
+            val children = dir.listFiles()
+                ?.filter { !it.name.startsWith(".") && it.name != "build" && it.name != "node_modules" }
+                ?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+                ?: return
+            for (f in children) {
+                if (out.size >= maxEntries) break
+                val rel = f.canonicalPath.removePrefix(rootPath).trimStart(File.separatorChar).replace('\\', '/')
+                if (f.isDirectory) {
+                    out += "[DIR]  $rel/"
+                    walk(f, depth + 1)
+                } else {
+                    out += "[FILE] $rel (${f.length()} B)"
+                }
+            }
+        }
+        walk(base, 1)
+        return out
+    }
+
+    fun findFiles(pattern: String, subPath: String = "", limit: Int = 80): List<String> {
+        val base = if (subPath.isBlank()) activeDir() else resolveSafe(subPath)
+        if (!base.exists() || !base.isDirectory) return emptyList()
+        val rootPath = activeDir().canonicalPath
+        val cleanPat = pattern.trim()
+        val regex = if (cleanPat.isBlank() || cleanPat == "*") {
+            null
+        } else {
+            val escaped = Regex.escape(cleanPat)
+                .replace("\\*\\*", ".*")
+                .replace("\\*", "[^/]*")
+                .replace("\\?", ".")
+            Regex("(?i).*$escaped.*")
+        }
+        return base.walkTopDown()
+            .onEnter { dir -> !dir.name.startsWith(".") && dir.name != "build" && dir.name != "node_modules" }
+            .filter { it.isFile }
+            .map { it.canonicalPath.removePrefix(rootPath).trimStart(File.separatorChar).replace('\\', '/') }
+            .filter { rel -> regex == null || regex.matches(rel) }
+            .take(limit)
+            .toList()
+    }
+
     fun revertCheckpoint(checkpointId: String, relativePath: String): Boolean {
         val cpDir = File(checkpointsRoot, checkpointId)
         val meta = File(cpDir, "${relativePath.hashCode()}.meta")

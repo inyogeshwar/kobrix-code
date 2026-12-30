@@ -334,7 +334,7 @@ fun ProvidersScreen(
                 }
             }
 
-            // Auto-switch (Fallback order) matching Clozed 244186.mp4 05:05
+            // Auto-switch (Fallback order)
             val enabledFallback = configuredProviders.filter { it.enabled }
             if (enabledFallback.size >= 2) {
                 item {

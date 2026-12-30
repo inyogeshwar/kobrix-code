@@ -2,6 +2,7 @@ package com.kobrix.code.core.network
 
 import com.kobrix.code.core.model.AiProviderSpec
 import com.kobrix.code.core.model.ProviderKind
+import com.kobrix.code.core.model.ReasoningEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -76,6 +77,7 @@ class LlmStreamingClient {
         systemPrompt: String,
         messages: List<WireMessage>,
         tools: List<WireToolDef>,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
         onEvent: suspend (LlmStreamEvent) -> Unit
     ): LlmTurnResult = withContext(Dispatchers.IO) {
         val rawBase = baseUrlOverride.ifBlank { provider.api }.trim().trimEnd('/')
@@ -101,6 +103,7 @@ class LlmStreamingClient {
                     systemPrompt = systemPrompt,
                     messages = messages,
                     tools = tools,
+                    reasoningEffort = reasoningEffort,
                     onEvent = onEvent
                 )
                 ProviderKind.OPENAI -> streamOpenAi(
@@ -111,6 +114,7 @@ class LlmStreamingClient {
                     systemPrompt = systemPrompt,
                     messages = messages,
                     tools = tools,
+                    reasoningEffort = reasoningEffort,
                     onEvent = onEvent
                 )
             }
@@ -129,11 +133,17 @@ class LlmStreamingClient {
         systemPrompt: String,
         messages: List<WireMessage>,
         tools: List<WireToolDef>,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
         onEvent: suspend (LlmStreamEvent) -> Unit
     ): LlmTurnResult {
         val payload = buildJsonObject {
             put("model", modelId)
             put("stream", true)
+            if (reasoningEffort != ReasoningEffort.AUTO &&
+                (baseUrl.contains("openai.com", true) || baseUrl.contains("openrouter.ai", true))
+            ) {
+                put("reasoning_effort", reasoningEffort.name.lowercase())
+            }
             put("messages", buildJsonArray {
                 if (systemPrompt.isNotBlank()) {
                     add(buildJsonObject {
@@ -323,6 +333,7 @@ class LlmStreamingClient {
         systemPrompt: String,
         messages: List<WireMessage>,
         tools: List<WireToolDef>,
+        reasoningEffort: ReasoningEffort = ReasoningEffort.AUTO,
         onEvent: suspend (LlmStreamEvent) -> Unit
     ): LlmTurnResult {
         val inputItems = buildJsonArray {
@@ -363,6 +374,9 @@ class LlmStreamingClient {
         val payload = buildJsonObject {
             put("model", modelId)
             put("stream", true)
+            if (reasoningEffort != ReasoningEffort.AUTO) {
+                put("reasoning", buildJsonObject { put("effort", reasoningEffort.name.lowercase()) })
+            }
             if (systemPrompt.isNotBlank()) put("instructions", systemPrompt)
             put("input", inputItems)
             if (tools.isNotEmpty()) {

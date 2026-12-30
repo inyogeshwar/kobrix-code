@@ -1,0 +1,6 @@
+{
+  "name": "mobile-android",
+  "displayName": "Android & Compose",
+  "version": "1.0.0",
+  "description": "Kotlin, Jetpack Compose Material 3, Gradle on-device builds, and APK inspection/signing workflows."
+}

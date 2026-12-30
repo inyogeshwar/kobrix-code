@@ -26,8 +26,8 @@ import com.kobrix.code.engine.backup.BackupArchiveInfo
 import com.kobrix.code.engine.core.ApkBuildKit
 import com.kobrix.code.engine.core.DoneVoice
 import com.kobrix.code.engine.core.PermissionRule
-import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
-import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
+import com.kobrix.code.engine.workspace.KobrixConfigSummary
+import com.kobrix.code.engine.workspace.KobrixWorkspaceLoader
 import com.kobrix.code.engine.service.ToolchainEvent
 import com.kobrix.code.engine.service.ToolchainService
 import com.kobrix.code.engine.ssh.SshProfile
@@ -140,10 +140,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     private val doneVoice by lazy { DoneVoice(app) }
 
-    private val _openCodeSummary = MutableStateFlow(
-        OpenCodeWorkspaceLoader.load(workspace.activeDir(), app, repo.loadPluginEnabledMap())
+    private val _workspaceConfig = MutableStateFlow(
+        KobrixWorkspaceLoader.load(workspace.activeDir(), app, repo.loadPluginEnabledMap())
     )
-    val openCodeSummary: StateFlow<OpenCodeConfigSummary> = _openCodeSummary.asStateFlow()
+    val workspaceConfig: StateFlow<KobrixConfigSummary> = _workspaceConfig.asStateFlow()
 
     private val _backups = MutableStateFlow(backupManager.listBackups())
     val backups: StateFlow<List<BackupArchiveInfo>> = _backups.asStateFlow()
@@ -310,7 +310,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             if (stack.lastOrNull() == dest) stack else stack + dest
         }
         if (dest == KobrixDestination.FILES || dest == KobrixDestination.CHAT) {
-            refreshOpenCodeConfig()
+            refreshWorkspaceConfig()
             refreshFiles()
         }
     }
@@ -798,14 +798,14 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveCustomSkill(name: String, description: String, body: String) {
-        OpenCodeWorkspaceLoader.saveWorkspaceSkill(workspace.activeDir(), name, description, body)
-        refreshOpenCodeConfig()
+        KobrixWorkspaceLoader.saveWorkspaceSkill(workspace.activeDir(), name, description, body)
+        refreshWorkspaceConfig()
         refreshFiles()
     }
 
     fun saveCustomCommand(name: String, description: String, promptBody: String) {
-        OpenCodeWorkspaceLoader.saveWorkspaceCommand(workspace.activeDir(), name, description, promptBody)
-        refreshOpenCodeConfig()
+        KobrixWorkspaceLoader.saveWorkspaceCommand(workspace.activeDir(), name, description, promptBody)
+        refreshWorkspaceConfig()
         refreshFiles()
     }
 
@@ -992,8 +992,8 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         refreshFiles()
     }
 
-    fun refreshOpenCodeConfig() {
-        _openCodeSummary.value = OpenCodeWorkspaceLoader.load(
+    fun refreshWorkspaceConfig() {
+        _workspaceConfig.value = KobrixWorkspaceLoader.load(
             workspaceDir = workspace.activeDir(),
             context = app,
             pluginOverrides = repo.loadPluginEnabledMap()
@@ -1002,7 +1002,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePlugin(pluginId: String, enabled: Boolean) {
         repo.setPluginEnabled(pluginId, enabled)
-        refreshOpenCodeConfig()
+        refreshWorkspaceConfig()
     }
 
     fun refreshBackups() {
@@ -1028,7 +1028,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             val res = withContext(Dispatchers.IO) { backupManager.restoreBackup(archivePath) }
             res.onSuccess { sum ->
                 refreshSessionsAndFiles()
-                refreshOpenCodeConfig()
+                refreshWorkspaceConfig()
                 _backupStatus.value = "Restored ${sum.restoredSessions} sessions & ${sum.restoredFiles} files"
             }.onFailure { err ->
                 _backupStatus.value = "Restore failed: ${err.message}"
@@ -1037,8 +1037,8 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun createStarterSkillsAndCommands() {
-        OpenCodeWorkspaceLoader.createStarterBundle(workspace.activeDir())
-        refreshOpenCodeConfig()
+        KobrixWorkspaceLoader.createStarterBundle(workspace.activeDir())
+        refreshWorkspaceConfig()
         refreshFiles()
     }
 
@@ -1062,7 +1062,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         _workspaces.value = workspace.listWorkspaces()
         _currentFolder.value = ""
         _openedFilePath.value = null
-        refreshOpenCodeConfig()
+        refreshWorkspaceConfig()
         refreshFiles()
     }
 

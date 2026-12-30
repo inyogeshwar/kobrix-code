@@ -5,7 +5,7 @@ import android.speech.tts.TextToSpeech
 import java.util.Locale
 
 /**
- * Ported from AgentMT core (`DoneVoice.kt`):
+ * Kobrix Core (`DoneVoice.kt`):
  * Speaks a crisp status alert when an autonomous coding run finishes on-device.
  */
 class DoneVoice(private val context: Context) {

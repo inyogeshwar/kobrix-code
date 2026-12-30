@@ -365,7 +365,7 @@ fun SelectModelSheet(
                     }
                 }
             } else if (drillingProvider == null) {
-                // Quick horizontal active/configured provider chips (matches Clozed 7048)
+                // Quick horizontal active/configured provider chips
                 val pinnedChips = remember(providers, configuredMap) {
                     providers.filter { configuredMap[it.id]?.enabled == true || getApiKey(it.id).isNotBlank() }
                 }

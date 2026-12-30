@@ -9,7 +9,7 @@ A skill is a folder with a `SKILL.md` (and optional helper files). Only its `nam
 
 ## Where to put it
 
-Create project skills at `.kobrix/skills/<skill-name>/SKILL.md` or `.opencode/skills/<skill-name>/SKILL.md` in the workspace (lowercase letters, digits and hyphens for the folder name).
+Create project skills at `.kobrix/skills/<skill-name>/SKILL.md` in the workspace (lowercase letters, digits and hyphens for the folder name).
 
 ## SKILL.md format
 

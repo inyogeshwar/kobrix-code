@@ -18,7 +18,7 @@ import com.kobrix.code.core.model.ConfiguredProviderEntry
 import com.kobrix.code.core.model.McpServerConfig
 import com.kobrix.code.core.model.McpToolInfo
 import com.kobrix.code.core.model.ReasoningEffort
-import com.kobrix.code.engine.opencode.OpenCodeServerProfile
+import com.kobrix.code.engine.workspace.KobrixBridgeProfile
 import com.kobrix.code.engine.ssh.SshProfile
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -442,7 +442,7 @@ class ProviderCatalogRepository(private val context: Context) {
             id = "deepwiki",
             name = "DeepWiki GitHub Repo MCP",
             url = "https://mcp.deepwiki.com/mcp",
-            description = "Architecture & code Q&A for any GitHub repository (godotengine/godot, opencode, cline, kilocode)",
+            description = "Architecture & code Q&A for any public GitHub repository",
             enabled = false
         ),
         McpServerConfig(
@@ -491,7 +491,7 @@ class ProviderCatalogRepository(private val context: Context) {
             id = "local-bridge",
             name = "Kobrix Local / PC Bridge",
             url = "http://127.0.0.1:4096/mcp",
-            description = "Connect to your PC or VPS agent / OpenCode / Craft / REA MCP server",
+            description = "Connect to your local PC, VPS, or Kobrix Bridge MCP server",
             enabled = false
         )
     )
@@ -529,13 +529,15 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putString("ssh_profiles_list_json", json.encodeToString(list)).apply()
     }
 
-    fun loadOpenCodeProfile(): OpenCodeServerProfile {
-        val raw = prefs.getString("opencode_profile_json", null) ?: return OpenCodeServerProfile()
-        return runCatching { json.decodeFromString<OpenCodeServerProfile>(raw) }.getOrDefault(OpenCodeServerProfile())
+    fun loadBridgeProfile(): KobrixBridgeProfile {
+        val raw = prefs.getString("kobrix_bridge_profile_json", null)
+            ?: prefs.getString("opencode_profile_json", null)
+            ?: return KobrixBridgeProfile()
+        return runCatching { json.decodeFromString<KobrixBridgeProfile>(raw) }.getOrDefault(KobrixBridgeProfile())
     }
 
-    fun saveOpenCodeProfile(profile: OpenCodeServerProfile) {
-        prefs.edit().putString("opencode_profile_json", json.encodeToString(profile)).apply()
+    fun saveBridgeProfile(profile: KobrixBridgeProfile) {
+        prefs.edit().putString("kobrix_bridge_profile_json", json.encodeToString(profile)).apply()
     }
 
     fun isDoneVoiceEnabled(): Boolean = prefs.getBoolean("done_voice_enabled", true)

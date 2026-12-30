@@ -121,7 +121,7 @@ import com.kobrix.code.core.model.SubagentStatus
 import com.kobrix.code.core.model.TokenUsage
 import com.kobrix.code.core.model.ToolExecutionItem
 import com.kobrix.code.core.model.ToolStatus
-import com.kobrix.code.engine.opencode.WorkspaceCommand
+import com.kobrix.code.engine.workspace.WorkspaceCommand
 import com.kobrix.code.ui.components.KobrixEmblem
 import com.kobrix.code.ui.components.KobrixMascot
 import com.kobrix.code.ui.components.MarkdownText
@@ -229,7 +229,7 @@ fun ChatScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Clean Clozed-style Top App Bar
+            // Kobrix Top App Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -928,7 +928,7 @@ private fun AssistantTimelineTurn(
             )
         }
 
-        // Clean Clozed Tool Cards (tap card to toggle inline INPUT / OUTPUT, or Full view button)
+        // Kobrix Tool Cards (tap card to toggle inline INPUT / OUTPUT, or Full view button)
         msg.toolExecutions.forEach { te ->
             when (te.toolName) {
                 "load_skill" -> SkillTimelineCard(te)
@@ -939,7 +939,7 @@ private fun AssistantTimelineTurn(
             }
         }
 
-        // Assistant Final Markdown Answer (Editorial Serif body matching Clozed)
+        // Assistant Final Markdown Answer (Editorial Serif body)
         if (msg.text.isNotBlank()) {
             MarkdownText(
                 markdown = msg.text,

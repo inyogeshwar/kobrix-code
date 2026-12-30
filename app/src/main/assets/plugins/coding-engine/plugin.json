@@ -1,0 +1,6 @@
+{
+  "name": "coding-engine",
+  "displayName": "Core Coding Engine",
+  "version": "1.0.0",
+  "description": "Unified Kobrix autonomous engineering engine: repo mapping, TDD, multi-file patching, refactoring, security auditing, and synchronized specialist subagents."
+}

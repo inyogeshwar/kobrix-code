@@ -3,7 +3,7 @@ package com.kobrix.code.engine.core
 import java.io.File
 
 /**
- * Ported from AgentMT core (`ApkBuildKit.kt`):
+ * Kobrix Core (`ApkBuildKit.kt`):
  * Installs OpenJDK 17, Gradle 8.9, Android SDK platform 35 + build-tools 35,
  * and static ARM64 aapt2 inside Ubuntu PRoot so Android apps can compile right on the phone.
  */

@@ -18,14 +18,14 @@
 ## ✨ Highlights
 
 - **Signature Editorial Mobile UI** — Warm blush-to-white (`Crimson Rose`), classic `Warm Terracotta` + dark espresso, and `Ocean Indigo` dynamic palettes, animated spring splash, collapsible timeline trace cards (`Thinking`, `Skill`, `Read files ✓`, live `Terminal command`, `Browser`), and an optional multi-state vector **Kobrix Chibi Mascot**.
-- **AgentMT Core Engine Integration** — Powered by battle-tested core engines adapted from `AgentMT`:
+- **Kobrix Core Engine** — Integrated on-device autonomous runtime:
   - **`SecretGuard`** — Auto-detects API keys/tokens pasted in chat, stores them AES-256 encrypted on-device behind `{{secret:name}}` placeholders, resolves them only inside local tool runs, and redacts secrets from all outputs/logs.
   - **`EditHistoryManager`** — Turn-level file checkpoint stack supporting instant `/undo`, `/redo`, and per-diff revert across multi-file edits.
   - **`PermissionEngine`** — Exact + wildcard glob matching with strict shell chaining/redirect/subshell inspection (`;`, `&&`, `||`, `|`, `>`, `$(...)`).
   - **`DoneVoice`** — Hands-free Android TTS voice alert when long autonomous coding runs complete.
   - **Smart Provider Fallback** — Unlimited BYOK keys across **212+ providers & 5,824+ models**, custom endpoints, live `/models` discovery, and automatic fallback switching on 429/quota limits.
 - **Google Chrome Material You AI Browser** — Multi-tab `[N]` grid switcher, **Incognito** mode, New Tab Speed Dial, History, Bookmarks, real WebView **Downloads**, Find in Page, AES-256 **Password Vault (`{{saved_password}}`)**, and real **Chrome Web Store `.crx` / `.zip` / `.user.js` Extensions + MV3 `declarative_net_request` Ad-Shield**.
-- **On-Device Linux & RE Toolchains** — Native Termux ARM64 **PRoot Ubuntu** sandbox with `/proc` compatibility shims, optional **`ApkBuildKit`** (OpenJDK 17, Gradle 8.9, SDK 35, ARM64 `aapt2`), **`Craft Anything`**, **`REA`**, plus optional **OpenCode `:4096`** and **SSH VPS** bridges.
+- **On-Device Linux & RE Toolchains** — Native Termux ARM64 **PRoot Ubuntu** sandbox with `/proc` compatibility shims, optional **`ApkBuildKit`** (OpenJDK 17, Gradle 8.9, SDK 35, ARM64 `aapt2`), **`Craft Anything`**, **`REA`**, plus optional **Kobrix Bridge `:4096`** and **SSH VPS** bridges.
 - **Offline Skills & ZIP Backups** — 7 bundled `SKILL.md` skills (`code-review`, `systematic-debugging`, `port-from-project`, `skill-creator`, `spike`, `godot-game`, `apk-mod`), model-aware prompt profiles, and 1-tap portable ZIP export/restore for all chats & workspaces.
 
 ---
@@ -48,7 +48,7 @@ kobrix-code/
     ├── engine/
     │   ├── core/                      # SecretGuard, EditHistory, PermissionEngine, DoneVoice, PromptBudget, ApkBuildKit
     │   ├── browser/                   # Chrome multi-tab WebView engine, NetRequestBlocker (MV3), ChromeExtInstaller
-    │   ├── opencode/                  # OpenCode :4096 HTTP/SSE client & workspace loader
+    │   ├── workspace/                 # Kobrix workspace loader, plugins, rules, agents & Bridge :4096 client
     │   ├── sandbox/                   # Ubuntu PRoot manager & Android /proc shims
     │   ├── ssh/                       # Remote VPS / PC SSH client
     │   ├── backup/                    # Portable ZIP chats & projects backup manager
@@ -74,5 +74,4 @@ The signed, R8-optimized APK is generated at:
 
 ## 🙏 Credits
 
-- **Kobrix Code** integrates core security, checkpointing, permission, APK build-kit, and Chrome extension runtime components from **[AgentMT](https://github.com/inyogeshwar/AgentMT)**.
 - Built with Kotlin, Jetpack Compose Material 3, OkHttp, JSch, Apache Commons Compress, and Termux PRoot.

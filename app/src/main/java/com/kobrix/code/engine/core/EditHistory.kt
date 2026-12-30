@@ -3,7 +3,7 @@ package com.kobrix.code.engine.core
 import java.io.File
 
 /**
- * Ported from AgentMT core (`EditHistory.kt`):
+ * Kobrix Core (`EditHistory.kt`):
  * Turn-level file checkpoint stack supporting `/undo` and `/redo` across multiple files.
  */
 class FileSnapshot(

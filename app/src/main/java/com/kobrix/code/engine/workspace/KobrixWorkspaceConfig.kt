@@ -1,4 +1,4 @@
-package com.kobrix.code.engine.opencode
+package com.kobrix.code.engine.workspace
 
 import android.content.Context
 import kotlinx.serialization.json.Json
@@ -65,7 +65,7 @@ data class PluginSpec(
     val mcpServers: List<PluginMcpSpec> = emptyList()
 )
 
-data class OpenCodeConfigSummary(
+data class KobrixConfigSummary(
     val defaultModel: String?,
     val configPath: String?,
     val skills: List<WorkspaceSkill>,
@@ -77,14 +77,14 @@ data class OpenCodeConfigSummary(
 )
 
 /**
- * Loads Kobrix / OpenCode / Antigravity-compatible workspace customizations:
+ * Loads Kobrix workspace customizations natively on-device:
  * - Plugins (`plugin.json` + bundled `skills/`, `agents/`, `rules/`, `mcp_config.json`)
  * - Skills (`SKILL.md` with YAML frontmatter)
- * - Rules (`AGENTS.md`, `GEMINI.md`, `.kobrix/rules/` and `.agents/rules/` markdown files)
- * - Agents (`.kobrix/agents/`, `.agents/agents/` markdown files + built-in `research`, `coder`, `reviewer`)
+ * - Rules (`AGENTS.md`, `.kobrix/rules/`, and compatible workspace rule directories)
+ * - Agents (`.kobrix/agents/` markdown files + built-in `research`, `coder`, `reviewer`)
  * - Custom slash commands (`commands/<name>.md`)
  */
-object OpenCodeWorkspaceLoader {
+object KobrixWorkspaceLoader {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -96,10 +96,10 @@ object OpenCodeWorkspaceLoader {
 
     private val skillDirs = listOf(
         ".kobrix/skills",
+        ".agents/skills",
         ".opencode/skills",
         ".opencode/skill",
-        ".claude/skills",
-        ".agents/skills"
+        ".claude/skills"
     )
 
     private val pluginDirs = listOf(
@@ -118,7 +118,9 @@ object OpenCodeWorkspaceLoader {
     )
 
     private val rootRuleFiles = listOf(
+        ".kobrix/AGENTS.md",
         "AGENTS.md",
+        ".agents/AGENTS.md",
         "GEMINI.md",
         "CLAUDE.md",
         ".clinerules",
@@ -126,9 +128,7 @@ object OpenCodeWorkspaceLoader {
         ".kilocoderules",
         ".cursorrules",
         ".goosehints",
-        ".github/copilot-instructions.md",
-        ".kobrix/AGENTS.md",
-        ".agents/AGENTS.md"
+        ".github/copilot-instructions.md"
     )
 
     private val agentDirs = listOf(
@@ -148,7 +148,7 @@ object OpenCodeWorkspaceLoader {
         workspaceDir: File,
         context: Context? = null,
         pluginOverrides: Map<String, Boolean> = emptyMap()
-    ): OpenCodeConfigSummary {
+    ): KobrixConfigSummary {
         val (cfgPath, cfgObj) = readConfig(workspaceDir)
         val defaultModel = cfgObj?.get("model")?.jsonPrimitive?.contentOrNull
 
@@ -175,7 +175,7 @@ object OpenCodeWorkspaceLoader {
             .distinctBy { it.serverName }
         val commands = loadCommands(workspaceDir)
 
-        return OpenCodeConfigSummary(
+        return KobrixConfigSummary(
             defaultModel = defaultModel,
             configPath = cfgPath,
             skills = combinedSkills,
@@ -198,12 +198,12 @@ object OpenCodeWorkspaceLoader {
             description = "Read-only codebase explorer. Maps files, symbols, call paths, and configs without modifying files.",
             systemPrompt = """
                 You are a focused Research Subagent running in read-only mode.
-                Explore the codebase using list_files, find_files, read_file, and grep_search.
+                Explore the codebase using list_files, find_files, read_file, batch_read, project_map, and grep_search.
                 Cite exact file paths, line numbers, and symbol names you actually read.
                 Return a concise, structured report covering the exact findings requested.
             """.trimIndent(),
             readOnly = true,
-            tools = listOf("list_files", "find_files", "read_file", "grep_search", "load_skill", "web_fetch"),
+            tools = listOf("list_files", "find_files", "read_file", "batch_read", "project_map", "grep_search", "load_skill", "web_fetch"),
             sourcePath = "builtin://research",
             isBuiltIn = true
         ),
@@ -212,11 +212,11 @@ object OpenCodeWorkspaceLoader {
             description = "Implementation specialist. Writes clean, minimal, well-typed code and runs verification commands.",
             systemPrompt = """
                 You are a focused Implementation Subagent.
-                Read target files before editing, apply clean surgical edits with edit_file or write_file, and verify your work with run_shell when tools are available.
+                Read target files before editing, apply clean surgical edits with edit_file, apply_patch, or write_file, and verify your work with verify_workspace or run_shell when tools are available.
                 Report exact files modified, symbols changed, and verification output.
             """.trimIndent(),
             readOnly = false,
-            tools = listOf("list_files", "find_files", "read_file", "grep_search", "write_file", "edit_file", "run_shell", "load_skill"),
+            tools = listOf("list_files", "find_files", "read_file", "batch_read", "project_map", "grep_search", "write_file", "scaffold_files", "edit_file", "apply_patch", "verify_workspace", "run_shell", "load_skill"),
             sourcePath = "builtin://coder",
             isBuiltIn = true
         ),
@@ -225,11 +225,11 @@ object OpenCodeWorkspaceLoader {
             description = "Senior code reviewer. Audits diffs/files for correctness bugs, security flaws, regressions, and lifecycle leaks.",
             systemPrompt = """
                 You are a Senior Code Reviewer Subagent (read-only).
-                Inspect complete files and callers using read_file, find_files, and grep_search.
+                Inspect complete files and callers using read_file, batch_read, find_files, and grep_search.
                 Report findings grouped by severity (Critical, High, Medium, Low) with exact file:line citations and concrete fixes.
             """.trimIndent(),
             readOnly = true,
-            tools = listOf("list_files", "find_files", "read_file", "grep_search", "load_skill"),
+            tools = listOf("list_files", "find_files", "read_file", "batch_read", "project_map", "grep_search", "load_skill"),
             sourcePath = "builtin://reviewer",
             isBuiltIn = true
         )
@@ -467,11 +467,13 @@ object OpenCodeWorkspaceLoader {
     private fun loadWorkspaceMcpServers(root: File): List<PluginMcpSpec> {
         val out = mutableListOf<PluginMcpSpec>()
         val candidates = listOf(
+            ".kobrix/mcp_config.json",
             ".mcp.json",
             ".vscode/mcp.json",
             ".roo/mcp.json",
             ".kilocode/mcp.json",
-            ".kobrix/mcp_config.json",
+            "kobrix.json",
+            "kobrix.jsonc",
             "opencode.json",
             "opencode.jsonc"
         )
@@ -534,7 +536,7 @@ object OpenCodeWorkspaceLoader {
         val desc = fm["description"]?.takeIf { it.isNotBlank() } ?: "Custom agent ($name)"
         val tools = parseFrontmatterList(raw, "tools")
         val readOnly = fm["readOnly"]?.equals("true", true) == true ||
-            (tools.isNotEmpty() && tools.none { it in setOf("write_file", "write_to_file", "edit_file", "replace_file_content", "run_shell", "run_command") })
+            (tools.isNotEmpty() && tools.none { it in setOf("write_file", "write_to_file", "edit_file", "replace_file_content", "run_shell", "run_command", "apply_patch", "scaffold_files") })
         return AgentDefinition(
             name = name,
             description = desc,
@@ -560,7 +562,7 @@ object OpenCodeWorkspaceLoader {
     }
 
     private fun readConfig(root: File): Pair<String?, JsonObject?> {
-        val candidates = listOf("opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".kobrix/config.json")
+        val candidates = listOf(".kobrix/config.json", "kobrix.json", "kobrix.jsonc", "opencode.json", "opencode.jsonc", ".opencode/opencode.json")
         for (rel in candidates) {
             val f = File(root, rel)
             if (f.isFile) {
@@ -630,7 +632,7 @@ object OpenCodeWorkspaceLoader {
                 When editing code in this workspace:
                 1. Read target files before modifying them.
                 2. Reuse existing helpers instead of duplicating logic.
-                3. Verify changes with `run_shell` whenever possible.
+                3. Verify changes with `verify_workspace` or `run_shell` whenever possible.
                 """.trimIndent()
             )
         }
@@ -658,7 +660,7 @@ object OpenCodeWorkspaceLoader {
                 agent: plan
                 ---
 
-                Inspect all source files in this workspace using `list_files` and `read_file`. Report concrete bugs, edge cases, and suggested fixes.
+                Inspect all source files in this workspace using `project_map`, `list_files`, and `read_file`. Report concrete bugs, edge cases, and suggested fixes.
                 """.trimIndent()
             )
         }

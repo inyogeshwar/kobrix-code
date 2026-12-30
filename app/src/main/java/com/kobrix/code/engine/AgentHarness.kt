@@ -35,9 +35,9 @@ import com.kobrix.code.engine.core.PermissionEngine
 import com.kobrix.code.engine.core.ProjectIndexer
 import com.kobrix.code.engine.core.PromptBudget
 import com.kobrix.code.engine.core.SecretGuard
-import com.kobrix.code.engine.opencode.AgentDefinition
-import com.kobrix.code.engine.opencode.OpenCodeConfigSummary
-import com.kobrix.code.engine.opencode.OpenCodeWorkspaceLoader
+import com.kobrix.code.engine.workspace.AgentDefinition
+import com.kobrix.code.engine.workspace.KobrixConfigSummary
+import com.kobrix.code.engine.workspace.KobrixWorkspaceLoader
 import com.kobrix.code.engine.sandbox.PRootSandboxManager
 import com.kobrix.code.engine.service.AgentRuntimeRegistry
 import com.kobrix.code.engine.service.AgentService
@@ -334,7 +334,7 @@ class AgentHarness(
         target: ExecutionTarget,
         allProviders: List<com.kobrix.code.core.model.AiProviderSpec>
     ) {
-        val openCodeCfg = OpenCodeWorkspaceLoader.load(
+        val workspaceCfg = KobrixWorkspaceLoader.load(
             workspaceDir = workspace.activeDir(),
             context = context,
             pluginOverrides = repo.loadPluginEnabledMap()
@@ -344,8 +344,8 @@ class AgentHarness(
         var modelId = initialModelId
         var apiKey = initialApiKey
         val effort = repo.getReasoningEffort()
-        val sysPrompt = buildSystemPrompt(mode, target, openCodeCfg, provider.kind, modelId, effort)
-        val tools = buildToolDefs(mode, openCodeCfg, isSubagent = false)
+        val sysPrompt = buildSystemPrompt(mode, target, workspaceCfg, provider.kind, modelId, effort)
+        val tools = buildToolDefs(mode, workspaceCfg, isSubagent = false)
         val thinkStart = System.currentTimeMillis()
         val turnSnapshots = LinkedHashMap<String, FileSnapshot>()
 
@@ -501,7 +501,7 @@ class AgentHarness(
                                 val startMs = System.currentTimeMillis()
                                 val res = executeTool(
                                     execId, call.name, call.argumentsJson, mode, target,
-                                    assistantMsgId, openCodeCfg, turnSnapshots,
+                                    assistantMsgId, workspaceCfg, turnSnapshots,
                                     provider, baseOverride, modelId, apiKey
                                 )
                                 updateToolResultInMsg(assistantMsgId, execId, res, System.currentTimeMillis() - startMs)
@@ -516,7 +516,7 @@ class AgentHarness(
                     val startMs = System.currentTimeMillis()
                     val res = executeTool(
                         execId, call.name, call.argumentsJson, mode, target,
-                        assistantMsgId, openCodeCfg, turnSnapshots,
+                        assistantMsgId, workspaceCfg, turnSnapshots,
                         provider, baseOverride, modelId, apiKey
                     )
                     updateToolResultInMsg(assistantMsgId, execId, res, System.currentTimeMillis() - startMs)
@@ -581,7 +581,7 @@ class AgentHarness(
         mode: AgentMode,
         target: ExecutionTarget,
         assistantMsgId: String,
-        openCodeCfg: OpenCodeConfigSummary,
+        workspaceCfg: KobrixConfigSummary,
         turnSnapshots: MutableMap<String, FileSnapshot>,
         provider: com.kobrix.code.core.model.AiProviderSpec,
         baseOverride: String,
@@ -861,7 +861,7 @@ class AgentHarness(
                 }
                 "load_skill" -> {
                     val q = str("name").lowercase()
-                    val sk = openCodeCfg.skills.firstOrNull { it.name.lowercase() == q || it.id.lowercase() == q }
+                    val sk = workspaceCfg.skills.firstOrNull { it.name.lowercase() == q || it.id.lowercase() == q }
                         ?: return Triple("Skill '$q' not found.", ToolStatus.ERROR, null)
                     Triple("# Skill: ${sk.name} (${sk.sourcePath})\n\n${sk.content}", ToolStatus.SUCCESS, null)
                 }
@@ -896,8 +896,8 @@ class AgentHarness(
                     val subPrompt = str("prompt")
                     val waitForCompletion = boolVal("wait")
                     require(subPrompt.isNotBlank()) { "Subagent prompt cannot be empty" }
-                    val def = openCodeCfg.agents.firstOrNull { it.name.equals(typeName, true) }
-                        ?: openCodeCfg.agents.first { it.name == "research" }
+                    val def = workspaceCfg.agents.firstOrNull { it.name.equals(typeName, true) }
+                        ?: workspaceCfg.agents.first { it.name == "research" }
                     val subId = "sub-${UUID.randomUUID().toString().take(8)}"
                     val subHistory = mutableListOf(WireMessage(role = "user", content = subPrompt))
                     val handle = SubagentHandle(id = subId, definition = def, role = role, history = subHistory)
@@ -914,7 +914,7 @@ class AgentHarness(
                     refreshServiceTaskCount()
 
                     val job = scope.launch {
-                        runSubagentTurn(handle, openCodeCfg, mode, target, turnSnapshots, provider, baseOverride, modelId, apiKey)
+                        runSubagentTurn(handle, workspaceCfg, mode, target, turnSnapshots, provider, baseOverride, modelId, apiKey)
                     }
                     handle.job = job
                     AgentRuntimeRegistry.activeJobs[subId] = job
@@ -965,7 +965,7 @@ class AgentHarness(
                     }
                     refreshServiceTaskCount()
                     val job = scope.launch {
-                        runSubagentTurn(handle, openCodeCfg, mode, target, turnSnapshots, provider, baseOverride, modelId, apiKey)
+                        runSubagentTurn(handle, workspaceCfg, mode, target, turnSnapshots, provider, baseOverride, modelId, apiKey)
                     }
                     handle.job = job
                     AgentRuntimeRegistry.activeJobs[recipientId] = job
@@ -1078,7 +1078,7 @@ class AgentHarness(
                         else -> buildJsonObject {}
                     }
                     val srv = repo.loadMcpServers().firstOrNull { it.id == serverId && it.enabled }
-                        ?: openCodeCfg.pluginMcpServers.firstOrNull { it.serverName == serverId }?.let { ps ->
+                        ?: workspaceCfg.pluginMcpServers.firstOrNull { it.serverName == serverId }?.let { ps ->
                             McpServerConfig(
                                 id = ps.serverName,
                                 name = ps.serverName,
@@ -1138,7 +1138,7 @@ class AgentHarness(
 
     private suspend fun runSubagentTurn(
         handle: SubagentHandle,
-        openCodeCfg: OpenCodeConfigSummary,
+        workspaceCfg: KobrixConfigSummary,
         parentMode: AgentMode,
         target: ExecutionTarget,
         turnSnapshots: MutableMap<String, FileSnapshot>,
@@ -1151,15 +1151,15 @@ class AgentHarness(
         val allowed = if (handle.definition.tools.isNotEmpty()) {
             handle.definition.tools.map { mapLegacyToolAlias(it) }.toSet()
         } else null
-        val tools = buildToolDefs(subMode, openCodeCfg, isSubagent = true)
+        val tools = buildToolDefs(subMode, workspaceCfg, isSubagent = true)
             .let { list -> if (allowed != null) list.filter { it.name in allowed } else list }
 
         val subSysPrompt = buildString {
             appendLine("You are subagent `${handle.role}` (type `${handle.definition.name}`, id `${handle.id}`).")
             appendLine(handle.definition.systemPrompt)
             appendLine()
-            append(PromptBudget.ruleNote(openCodeCfg.rules, maxTotalChars = 6_000))
-            append(PromptBudget.skillNote(openCodeCfg.skills, max = 24, descChars = 100))
+            append(PromptBudget.ruleNote(workspaceCfg.rules, maxTotalChars = 6_000))
+            append(PromptBudget.skillNote(workspaceCfg.skills, max = 24, descChars = 100))
         }
 
         try {
@@ -1210,7 +1210,7 @@ class AgentHarness(
                             mode = subMode,
                             target = target,
                             assistantMsgId = "",
-                            openCodeCfg = openCodeCfg,
+                            workspaceCfg = workspaceCfg,
                             turnSnapshots = turnSnapshots,
                             provider = provider,
                             baseOverride = baseOverride,
@@ -1379,12 +1379,12 @@ class AgentHarness(
     private fun buildSystemPrompt(
         mode: AgentMode,
         target: ExecutionTarget,
-        openCode: OpenCodeConfigSummary,
+        workspaceCfg: KobrixConfigSummary,
         providerKind: String,
         modelId: String,
         effort: ReasoningEffort
     ): String = buildString {
-        val basePrompt = OpenCodeWorkspaceLoader.loadPromptAsset(context, "system.txt")
+        val basePrompt = KobrixWorkspaceLoader.loadPromptAsset(context, "system.txt")
         if (basePrompt.isNotBlank()) {
             appendLine(basePrompt.trim())
             appendLine()
@@ -1393,9 +1393,9 @@ class AgentHarness(
         }
 
         val familyPrompt = if (providerKind.equals("anthropic", ignoreCase = true) || modelId.contains("claude", ignoreCase = true)) {
-            OpenCodeWorkspaceLoader.loadPromptAsset(context, "anthropic.txt")
+            KobrixWorkspaceLoader.loadPromptAsset(context, "anthropic.txt")
         } else {
-            OpenCodeWorkspaceLoader.loadPromptAsset(context, "reasoning.txt")
+            KobrixWorkspaceLoader.loadPromptAsset(context, "reasoning.txt")
         }
         if (familyPrompt.isNotBlank()) {
             appendLine(familyPrompt.trim())
@@ -1418,10 +1418,10 @@ class AgentHarness(
             appendLine("Execution target: ON-DEVICE PHONE WORKSPACE (${sandbox.statusSummary()}, workspace: ${workspace.activeDir().absolutePath})")
         }
         appendLine("Current mode: ${mode.label} — ${mode.description}")
-        if (openCode.configPath != null) {
-            appendLine("Detected project config: ${openCode.configPath} (defaultModel=${openCode.defaultModel ?: "auto"})")
+        if (workspaceCfg.configPath != null) {
+            appendLine("Detected project config: ${workspaceCfg.configPath} (defaultModel=${workspaceCfg.defaultModel ?: "auto"})")
         }
-        val enabledPlugins = openCode.plugins.filter { it.enabled }
+        val enabledPlugins = workspaceCfg.plugins.filter { it.enabled }
         if (enabledPlugins.isNotEmpty()) {
             appendLine("Enabled plugins: " + enabledPlugins.joinToString { "${it.displayName} (${it.id})" })
         }
@@ -1429,12 +1429,12 @@ class AgentHarness(
         appendLine(ProjectIndexer.buildRepoMap(workspace.activeDir(), maxFiles = 38, maxChars = 2400))
         appendLine()
         append(MemoryEngine.formatForPrompt(workspace.activeDir(), maxChars = 2600))
-        append(PromptBudget.ruleNote(openCode.rules))
-        append(PromptBudget.skillNote(openCode.skills))
-        append(PromptBudget.agentNote(openCode.agents))
+        append(PromptBudget.ruleNote(workspaceCfg.rules))
+        append(PromptBudget.skillNote(workspaceCfg.skills))
+        append(PromptBudget.agentNote(workspaceCfg.agents))
         append(ApkBuildKit.promptNote(sandbox.ubuntuRootfsDir()))
         val enabledMcp = repo.loadMcpServers().filter { it.enabled }
-        append(PromptBudget.mcpNote(enabledMcp, openCode.pluginMcpServers))
+        append(PromptBudget.mcpNote(enabledMcp, workspaceCfg.pluginMcpServers))
     }
 
     private fun fetchAndSummarizeUrl(url: String): String {
@@ -1475,7 +1475,7 @@ class AgentHarness(
 
     private fun buildToolDefs(
         mode: AgentMode,
-        openCode: OpenCodeConfigSummary,
+        workspaceCfg: KobrixConfigSummary,
         isSubagent: Boolean
     ): List<WireToolDef> {
         fun schema(vararg props: Pair<String, String>, required: List<String> = emptyList()) = buildJsonObject {
@@ -1613,7 +1613,7 @@ class AgentHarness(
             ),
             WireToolDef("mcp_call", "Call a tool on an enabled MCP connector or plugin MCP server", schema("server_id" to "MCP server id", "tool_name" to "Tool name", "arguments" to "JSON object of tool arguments", required = listOf("server_id", "tool_name")))
         )
-        if (openCode.skills.isNotEmpty()) {
+        if (workspaceCfg.skills.isNotEmpty()) {
             readTools.add(WireToolDef("load_skill", "Load full SKILL.md instructions for an available skill", schema("name" to "Skill name", required = listOf("name"))))
         }
         if (!isSubagent) {

@@ -90,7 +90,7 @@ fun KobrixEmblem(
         val left = cx - emblemW / 2f
         val top = cy - emblemH / 2f
 
-        // Outer heavy geometric U / K-bracket frame matching Clozed's bold black mark
+        // Outer heavy geometric K-bracket emblem frame
         val framePath = Path().apply {
             moveTo(left + emblemW * 0.05f, top + emblemH * 0.14f)
             lineTo(left + emblemW * 0.30f, top + emblemH * 0.02f)

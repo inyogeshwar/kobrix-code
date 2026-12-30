@@ -4,7 +4,7 @@ import com.kobrix.code.core.model.AgentMode
 import kotlinx.serialization.Serializable
 
 /**
- * Ported from AgentMT core (`PermissionEngine.kt`):
+ * Kobrix Core (`PermissionEngine.kt`):
  * Exact + glob matching plus strict shell chaining/substitution detector so commands with `;`, `&&`, `||`,
  * `|`, redirects, or `$(...)` cannot silently bypass approval rules.
  */

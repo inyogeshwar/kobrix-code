@@ -135,7 +135,7 @@ fun ChatsHomeScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                // Top Header Bar (Matches Clozed Code Chats header)
+                // Top Header Bar (Kobrix Code Chats header)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
