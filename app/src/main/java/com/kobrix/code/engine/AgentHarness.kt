@@ -381,7 +381,9 @@ class AgentHarness(
 
                 fun flushStreamingUi(force: Boolean = false) {
                     val now = System.currentTimeMillis()
-                    if (!force && now - lastFlushMs < 55L) return
+                    val approxLen = baseText.length + turnText.length + baseThink.length + turnThink.length
+                    val minIntervalMs = if (approxLen > 4_000) 220L else 140L
+                    if (!force && now - lastFlushMs < minIntervalMs) return
                     lastFlushMs = now
                     val sep = if (baseText.isNotEmpty() && turnText.isNotEmpty() && !baseText.endsWith('\n') && !turnText.startsWith('\n')) "\n\n" else ""
                     val fullText = baseText.toString() + sep + turnText.toString()
