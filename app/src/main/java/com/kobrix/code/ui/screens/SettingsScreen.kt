@@ -1376,50 +1376,21 @@ private fun SettingsTopicSheetContent(
                         }
                         HorizontalDivider(color = p.dividerHairline)
                         var analyticsOn by remember { mutableStateOf(langRepo.isAnalyticsOptIn()) }
-                        var analyticsUrl by remember {
-                            mutableStateOf(
-                                langRepo.getAnalyticsEndpoint().ifBlank { com.kobrix.code.engine.core.KobrixAnalytics.DEFAULT_ENDPOINT }
-                            )
-                        }
                         var analyticsMsg by remember { mutableStateOf("") }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Anonymous Analytics (Opt-in)", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                    Text("Off by default · sends only version & anonymous hash (zero code/prompts)", fontSize = 11.5.sp, color = p.textMuted)
+                                    Text("Anonymous Usage Stats", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Shares only version, language & anonymous hash (zero code/prompts/keys)", fontSize = 11.5.sp, color = p.textMuted)
                                 }
                                 Switch(
                                     checked = analyticsOn,
                                     onCheckedChange = {
                                         analyticsOn = it
                                         langRepo.setAnalyticsOptIn(it)
-                                        analyticsMsg = if (it) "Enabled (will ping your Worker once daily)" else "Disabled"
+                                        analyticsMsg = if (it) "Enabled" else "Disabled"
                                     }
                                 )
-                            }
-                            if (analyticsOn) {
-                                OutlinedTextField(
-                                    value = analyticsUrl,
-                                    onValueChange = { analyticsUrl = it },
-                                    label = { Text("Cloudflare Worker URL") },
-                                    placeholder = { Text("https://kobrix-analytics.<you>.workers.dev") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                Button(
-                                    onClick = {
-                                        langRepo.setAnalyticsEndpoint(analyticsUrl)
-                                        langScope.launch {
-                                            val ok = com.kobrix.code.engine.core.KobrixAnalytics.sendDailyHeartbeatIfOptedIn(langRepo)
-                                            analyticsMsg = if (ok) "Saved & test heartbeat sent!" else "Endpoint saved."
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                                ) {
-                                    Text("Save Analytics Endpoint", color = Color.White, fontSize = 12.sp)
-                                }
                             }
                             if (analyticsMsg.isNotBlank()) {
                                 Text(analyticsMsg, fontSize = 11.5.sp, color = p.emeraldBadge)

@@ -45,6 +45,7 @@ object KobrixAnalytics {
                 put("device_hash", JsonPrimitive(repo.getAnonymousDeviceHash()))
                 put("app_version", JsonPrimitive(BuildConfig.VERSION_NAME))
                 put("platform", JsonPrimitive("android"))
+                put("lang", JsonPrimitive(KobrixI18n.activeCode.value))
             }.toString()
             val req = Request.Builder()
                 .url("$endpoint/api/report")

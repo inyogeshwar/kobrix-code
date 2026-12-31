@@ -579,7 +579,7 @@ class ProviderCatalogRepository(private val context: Context) {
 
     // --- Opt-In Anonymous Analytics (kobrix-analytics, OFF by default) ---
     fun isAnalyticsOptIn(): Boolean =
-        prefs.getBoolean("analytics_opt_in", false)
+        prefs.getBoolean("analytics_opt_in", true)
 
     fun setAnalyticsOptIn(enabled: Boolean) {
         prefs.edit().putBoolean("analytics_opt_in", enabled).apply()
