@@ -1,0 +1,6 @@
+{
+  "name": "web-fullstack",
+  "displayName": "Web & Full-Stack",
+  "version": "1.0.0",
+  "description": "Modern web engineering kit: React/Next.js patterns, TypeScript API & database design, UI/UX accessibility, and frontend review subagent."
+}
