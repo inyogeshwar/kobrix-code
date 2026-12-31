@@ -4,35 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kobrix Code — Autonomous AI Coding Agent for Android</title>
-  <meta name="description" content="Autonomous AI coding agent, multi-tab code editor, inline media viewer, MCP and skills studio, and optional Linux/SSH environment for Android.">
+  <meta name="description" content="Autonomous AI coding agent with multimodal vision, multi-tab code editor, MCP & skills studio, inline media viewer, and optional Linux/SSH workspace for Android.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a href="index.html" class="brand" aria-label="Kobrix Code home">
-        <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect width="32" height="32" rx="7" fill="#111113"/>
-          <path d="M12 10L6 16L12 22" stroke="#F4F4F5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M20 10L26 16L20 22" stroke="#F4F4F5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M18.2 9L13.8 23" stroke="#DC2646" stroke-width="2.4" stroke-linecap="round"/>
-        </svg>
+        <span class="brand-mark">
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#111216"/>
+            <path d="M12 10L6 16L12 22" stroke="#F4F5F8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M20 10L26 16L20 22" stroke="#F4F5F8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M18.2 9L13.8 23" stroke="#EF3B5C" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        </span>
         <span>Kobrix Code</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#architecture">How it works</a>
         <a href="#features">Features</a>
         <a href="#ecosystem">Ecosystem</a>
         <a href="#downloads">Downloads</a>
-        <a href="docs.html">Documentation</a>
+        <a href="docs.html">Docs</a>
       </nav>
 
       <div class="nav-actions">
         <button class="theme-btn" id="themeToggle" type="button" aria-label="Switch color theme" title="Switch color theme">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
         </button>
@@ -45,61 +48,145 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <h1>Code with an autonomous agent directly on Android.</h1>
+          <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.6.0" class="release-pill">
+            <span class="release-dot">v1.6.0</span>
+            <span>Multimodal Vision, Font Scaling &amp; Terminal Polish</span>
+          </a>
+
+          <h1>Build software with an <span class="accent-text">autonomous agent</span> on Android.</h1>
+
           <p class="lead">
-            Kobrix Code pairs a multi-tab editor, real phone folder access, GitHub Flavored Markdown,
-            inline media playback, MCP connectors, and optional Linux or SSH execution inside a 2.82 MB universal APK.
+            A full mobile coding environment combining a vision-capable agent loop, multi-tab code editor,
+            direct folder access, MCP connectors, and optional Linux or SSH execution inside a 2.82 MB universal APK.
           </p>
+
           <div class="hero-actions">
-            <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest" class="btn btn-primary">
+            <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.6.0" class="btn btn-primary">
               Download v1.6.0 APK
             </a>
             <a href="docs.html" class="btn btn-secondary">
               Read documentation
             </a>
           </div>
+
           <div class="hero-meta">
-            <span>v1.6.0</span>
             <span>2.82 MB universal</span>
             <span>Android 8.0+</span>
             <span>Apache-2.0</span>
+            <span>BYOK local vault</span>
           </div>
         </div>
 
-        <div class="preview-window" aria-label="Runtime overview">
-          <div class="preview-bar">
-            <span>kobrix-runtime · workspace</span>
-            <span>arm64-v8a / v7a / x86</span>
+        <div class="showcase-shell" aria-label="Interactive workspace preview">
+          <div class="showcase-header">
+            <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="showcase-tabs" role="tablist" aria-label="Workspace mode preview">
+              <button class="showcase-tab active" type="button" role="tab" aria-selected="true" data-tab="chat">Agent Chat</button>
+              <button class="showcase-tab" type="button" role="tab" aria-selected="false" data-tab="editor">Editor</button>
+              <button class="showcase-tab" type="button" role="tab" aria-selected="false" data-tab="terminal">Terminal</button>
+            </div>
           </div>
-          <div class="preview-body">
-            <div class="preview-row">
-              <span class="preview-key">storage   </span>
-              <span class="preview-val">/storage/emulated/0/my-project</span>
+
+          <div class="showcase-body">
+            <div class="showcase-panel active" id="panel-chat" role="tabpanel">
+              <div class="chat-user-chip">
+                <div class="attach-tag">IMG · screen_01.png (1536px)</div>
+                <div>Fix the spacing bug shown in this screenshot.</div>
+              </div>
+              <div class="tool-card-sim">
+                <div class="tool-card-top">
+                  <span class="tool-name">edit_file · ChatScreen.kt</span>
+                  <span class="tool-ok">+12 / -4</span>
+                </div>
+                <div class="tool-detail">Switched FlowRow chips and added bottom clearance</div>
+              </div>
+              <div class="tool-card-sim">
+                <div class="tool-card-top">
+                  <span class="tool-name">run_shell · testDebugUnitTest</span>
+                  <span class="tool-ok">passed</span>
+                </div>
+                <div class="tool-detail">Zero compile errors · BUILD SUCCESSFUL</div>
+              </div>
+              <div class="assistant-sim">
+                Updated the option chips to wrap cleanly with FlowRow and sent the image directly through multimodal vision payloads.
+              </div>
             </div>
-            <div class="preview-row">
-              <span class="preview-key">provider  </span>
-              <span class="preview-val">BYOK · live /v1/models discovery</span>
+
+            <div class="showcase-panel" id="panel-editor" role="tabpanel">
+              <div class="code-line"><span class="ln">1</span><span><span class="kw">data class</span> WireImage(</span></div>
+              <div class="code-line"><span class="ln">2</span><span>  <span class="kw">val</span> mimeType: String,</span></div>
+              <div class="code-line"><span class="ln">3</span><span>  <span class="kw">val</span> base64Data: String</span></div>
+              <div class="code-line"><span class="ln">4</span><span>)</span></div>
+              <div class="code-line"><span class="ln">5</span><span><span class="cm">// OpenAI Chat, Responses &amp; Anthropic vision</span></span></div>
+              <div class="code-line"><span class="ln">6</span><span><span class="kw">fun</span> <span class="fn">attachVisionPayload</span>(img: WireImage) {</span></div>
+              <div class="code-line"><span class="ln">7</span><span>  put(<span class="str">"type"</span>, <span class="str">"image_url"</span>)</span></div>
+              <div class="code-line"><span class="ln">8</span><span>  put(<span class="str">"url"</span>, <span class="str">"data:${img.mimeType};base64,..."</span>)</span></div>
+              <div class="code-line"><span class="ln">9</span><span>}</span></div>
             </div>
-            <div class="preview-row">
-              <span class="preview-key">commands  </span>
-              <span class="preview-accent">/btw  /undo  /redo  /compact  /init</span>
+
+            <div class="showcase-panel" id="panel-terminal" role="tabpanel">
+              <div class="term-line"><span class="term-prompt">kobrix@android</span>:<span class="term-accent">~/project</span>$ ls -la</div>
+              <div class="term-dim">drwxr-xr-x  app/  docs/  skills-store/</div>
+              <div class="term-line"><span class="term-prompt">kobrix@android</span>:<span class="term-accent">~/project</span>$ node -v &amp;&amp; python3 --version</div>
+              <div class="term-dim">v22.x · Python 3.12 · Bootstrap Slim (158 MB)</div>
+              <div class="term-line"><span class="term-prompt">kobrix@android</span>:<span class="term-accent">~/project</span>$ proot-distro login ubuntu</div>
+              <div class="term-dim">Isolated rootfs ready — apt, git, compilers mounted</div>
+              <div class="term-line"><span class="term-prompt">ubuntu@sandbox</span>:<span class="term-accent">~/project</span>$ _</div>
             </div>
-            <div class="preview-row">
-              <span class="preview-key">mentions  </span>
-              <span class="preview-val">@file autocomplete inside active folder</span>
-            </div>
-            <div class="preview-row">
-              <span class="preview-key">rendering </span>
-              <span class="preview-val">GFM tables, alerts, task lists, diffs</span>
-            </div>
-            <div class="preview-row">
-              <span class="preview-key">updater   </span>
-              <span class="preview-ok">in-app GitHub Releases installer</span>
-            </div>
-            <div class="preview-row">
-              <span class="preview-key">skills    </span>
-              <span class="preview-val">13 remote skills · zero APK bloat</span>
-            </div>
+          </div>
+
+          <div class="showcase-footer">
+            <span>/storage/emulated/0/my-project</span>
+            <span>arm64-v8a · v7a · x86</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="metrics-strip" aria-label="Release specifications">
+      <div class="container metrics-grid">
+        <div class="metric-item">
+          <div class="metric-value">2.82 MB</div>
+          <div class="metric-label">Universal R8-minified APK</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-value">3 APIs</div>
+          <div class="metric-label">OpenAI, Responses &amp; Anthropic vision</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-value">13</div>
+          <div class="metric-label">On-demand remote skills</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-value">8</div>
+          <div class="metric-label">Agent ecosystems auto-detected</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="container">
+        <span class="section-eyebrow">Architecture</span>
+        <h2 class="section-title">One workspace, three clean layers</h2>
+        <p class="section-desc">
+          Start lightweight in seconds and expand into full Linux or remote SSH only when a project needs it.
+        </p>
+
+        <div class="arch-grid">
+          <div class="arch-card">
+            <div class="arch-step">01 / WORKSPACE</div>
+            <h3>Direct phone folders</h3>
+            <p>Open any directory on internal storage with scoped permissions. Inspect, search, edit, diff, and preview Markdown or media directly inside the active folder.</p>
+          </div>
+          <div class="arch-card">
+            <div class="arch-step">02 / INTELLIGENCE</div>
+            <h3>BYOK + Vision + MCP</h3>
+            <p>Connect your own OpenAI-compatible or Anthropic-compatible API keys, send real screenshots via base64 vision, and attach authenticated HTTP MCP servers.</p>
+          </div>
+          <div class="arch-card">
+            <div class="arch-step">03 / EXECUTION</div>
+            <h3>Bootstrap, PRoot or SSH</h3>
+            <p>Use Kobrix Bootstrap Slim (158 MB) for fast CLI essentials, layer Ubuntu PRoot for full <code>apt</code> toolchains, or target any remote VPS over SSH.</p>
           </div>
         </div>
       </div>
@@ -107,43 +194,75 @@
 
     <section class="section" id="features">
       <div class="container">
-        <h2 class="section-title">Built for real mobile engineering</h2>
+        <span class="section-eyebrow">Capabilities</span>
+        <h2 class="section-title">Engineered for mobile coding</h2>
         <p class="section-desc">
-          Everything runs scoped to the folder you open on your phone, with your own API keys stored locally on device.
+          Focused runtime tools, clean Material polish, and zero third-party clutter inside the app.
         </p>
 
-        <div class="feature-grid">
-          <div class="feature-cell">
-            <h3>Autonomous agent runtime</h3>
-            <p>Parallel read-only tool calls, surgical file edits with diff checkpoints, message queueing while busy, <code>/btw</code> side questions, and inline <code>@file</code> autocomplete.</p>
+        <div class="bento-grid">
+          <div class="bento-card wide">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            </span>
+            <h3>Autonomous Agent Loop with Multimodal Vision</h3>
+            <p>Parallel read-only tool calls, atomic file patching with undo checkpoints, queued follow-up messages while busy, <code>/btw</code> side questions, <code>@file</code> autocomplete, and real base64 vision support for screenshots across OpenAI and Anthropic endpoints.</p>
           </div>
-          <div class="feature-cell">
-            <h3>Bring your own keys</h3>
-            <p>No pre-added provider clutter. Connect any OpenAI-compatible or Anthropic-compatible cloud or local endpoint with automatic <code>/v1/models</code> and <code>/models</code> discovery.</p>
+
+          <div class="bento-card wide">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 9h6"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+            </span>
+            <h3>Multi-Tab Code Editor &amp; GitHub Flavored Markdown</h3>
+            <p>Keep up to 8 files open with quick filter search, line-numbered syntax highlighting, save checkpoints, and native GFM rendering for tables, GitHub Alerts, task lists, diffs, and clickable links.</p>
           </div>
-          <div class="feature-cell">
-            <h3>Multi-tab code editor</h3>
-            <p>Up to 8 open tabs, quick filter search, line-numbered monospace editing, syntax highlighting, save checkpoints, and rendered Markdown preview for <code>.md</code>, <code>.mdx</code>, and <code>.mdc</code>.</p>
+
+          <div class="bento-card">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            </span>
+            <h3>Bring Your Own Keys</h3>
+            <p>Encrypted local storage with zero pre-added provider clutter. Auto-discovers live models via <code>/v1/models</code> and <code>/models</code>.</p>
           </div>
-          <div class="feature-cell">
-            <h3>GitHub Flavored Markdown</h3>
-            <p>Native rendering for pipe tables, GitHub Alerts (<code>NOTE</code>, <code>TIP</code>, <code>WARNING</code>, <code>CAUTION</code>), task lists, numbered lists, <code>diff</code> blocks, and clickable links.</p>
+
+          <div class="bento-card">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
+            </span>
+            <h3>MCP Servers &amp; Auth</h3>
+            <p>Add HTTP MCP connectors directly with an inline Add/Edit Key dialog, automatic <code>Bearer</code> headers, and live health checks.</p>
           </div>
-          <div class="feature-cell">
-            <h3>MCP servers &amp; encrypted keys</h3>
-            <p>Add HTTP MCP connectors or configure Supabase, Notion, Vercel, and custom endpoints directly with the built-in Add/Edit Key editor and automatic <code>Bearer</code> header handling.</p>
+
+          <div class="bento-card">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+            </span>
+            <h3>In-App Auto-Updater</h3>
+            <p>Checks GitHub Releases, displays a clean modal update dialog with live progress, and launches Android's installer in place.</p>
           </div>
-          <div class="feature-cell">
-            <h3>In-app auto-updater &amp; offline alerts</h3>
-            <p>Checks GitHub Releases automatically, downloads updates with live progress, launches Android's installer in place, and warns when cloud providers lose connectivity.</p>
+
+          <div class="bento-card">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+            </span>
+            <h3>Global Font Scaling</h3>
+            <p>Adjust app-wide text from 85% to 130% inside Settings → Appearance with live preview and crisp press feedback across every control.</p>
           </div>
-          <div class="feature-cell">
-            <h3>Built-in browser &amp; inline media</h3>
-            <p>Hardware-rendered multi-tab WebView synchronized with dark and light themes, ad shield, bookmarks, downloads, plus inline image viewing and video playback inside chat.</p>
+
+          <div class="bento-card">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+            </span>
+            <h3>Browser &amp; Inline Media</h3>
+            <p>Theme-synced multi-tab WebView with ad shield, bookmarks, downloads, plus inline image viewing and video playback right inside chat.</p>
           </div>
-          <div class="feature-cell">
-            <h3>Optional Linux &amp; SSH</h3>
-            <p>Run lightweight shell tooling with Kobrix Bootstrap Slim (158 MB), add Ubuntu PRoot for full package management, or connect remote VPS hosts over SSH.</p>
+
+          <div class="bento-card">
+            <span class="bento-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            </span>
+            <h3>Terminal &amp; Remote SSH</h3>
+            <p>Refined dark terminal UI with quick command keys, safe read-only pipeline auto-approval, Ubuntu PRoot sandbox, and SSH profiles.</p>
           </div>
         </div>
       </div>
@@ -151,9 +270,10 @@
 
     <section class="section" id="ecosystem">
       <div class="container">
-        <h2 class="section-title">Universal repository compatibility</h2>
+        <span class="section-eyebrow">Compatibility</span>
+        <h2 class="section-title">Universal repository support</h2>
         <p class="section-desc">
-          Open any existing repository. Kobrix Code detects rules, skills, plugins, and MCP configurations from major coding agent ecosystems without manual migration.
+          Open any existing codebase. Kobrix Code detects rules, skills, plugins, and MCP configurations from major coding agent ecosystems without manual migration.
         </p>
 
         <div class="table-wrap">
@@ -232,28 +352,42 @@
 
     <section class="section" id="downloads">
       <div class="container">
-        <h2 class="section-title">Downloads</h2>
+        <span class="section-eyebrow">Releases</span>
+        <h2 class="section-title">Download Kobrix Code</h2>
         <p class="section-desc">
-          Install the universal APK once. Future releases download and update directly inside the app.
+          Install once on any Android 8.0+ phone. Future updates download and install cleanly inside the app.
         </p>
 
         <div class="download-grid">
-          <div class="download-card">
+          <div class="download-card featured">
+            <span class="dl-badge">Recommended</span>
             <h3>Kobrix Code Universal APK</h3>
-            <p>Full Android application including the autonomous agent loop, multi-tab code editor, browser, MCP manager, and remote Skill Store.</p>
-            <div class="spec-line">v1.6.0 · 2.82 MB · arm64-v8a, armeabi-v7a, x86, x86_64</div>
+            <p>Complete Android app with autonomous agent loop, vision attachments, multi-tab code editor, browser, MCP manager, and remote Skill Store.</p>
+            <ul class="dl-highlights">
+              <li>Base64 multimodal vision for OpenAI Chat, Responses &amp; Anthropic</li>
+              <li>Global font scaling (85%–130%) and soft tinted press feedback</li>
+              <li>Auto-scroll to latest message, FlowRow question chips &amp; bottom-sheet attach menu</li>
+              <li>Polished dark terminal UI and read-only piped command auto-approval</li>
+            </ul>
             <div>
               <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.6.0" class="btn btn-primary btn-sm">Download v1.6.0 APK</a>
             </div>
+            <div class="spec-line">v1.6.0 · 2.82 MB · arm64-v8a, armeabi-v7a, x86, x86_64</div>
           </div>
 
           <div class="download-card">
+            <span class="dl-badge muted">Optional add-on</span>
             <h3>Kobrix Bootstrap Slim</h3>
-            <p>Optional lightweight Linux toolchain (bash, node, pnpm, python, git, tree-sitter, glibc) downloaded only when you need local execution.</p>
-            <div class="spec-line">bootstrap-v1 · 158 MB · optional on-demand add-on</div>
+            <p>Lightweight Linux CLI runtime downloaded on demand only when you need local execution on device.</p>
+            <ul class="dl-highlights">
+              <li>Includes bash, node, pnpm, python, git, tree-sitter &amp; glibc</li>
+              <li>Pairs cleanly with Ubuntu PRoot sandbox for full <code>apt</code> installs</li>
+              <li>Zero bloat inside the core 2.82 MB APK</li>
+            </ul>
             <div>
               <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1" class="btn btn-secondary btn-sm">Download bootstrap-v1</a>
             </div>
+            <div class="spec-line">bootstrap-v1 · 158 MB · downloaded separately</div>
           </div>
         </div>
       </div>
@@ -275,14 +409,39 @@
 
   <script>
     (function () {
-      const key = 'kobrix-theme';
-      const saved = localStorage.getItem(key);
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      var key = 'kobrix-theme';
+      var iconEl = document.getElementById('themeIcon');
+      var moonPath = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+      var sunPath = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>';
+
+      function applyTheme(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        iconEl.innerHTML = theme === 'dark' ? sunPath : moonPath;
+      }
+
+      var saved = localStorage.getItem(key);
+      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+
       document.getElementById('themeToggle').addEventListener('click', function () {
-        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
+        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
         localStorage.setItem(key, next);
+      });
+
+      var tabs = document.querySelectorAll('.showcase-tab');
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var target = tab.getAttribute('data-tab');
+          tabs.forEach(function (t) {
+            var active = t === tab;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          document.querySelectorAll('.showcase-panel').forEach(function (panel) {
+            panel.classList.toggle('active', panel.id === 'panel-' + target);
+          });
+        });
       });
     })();
   </script>
