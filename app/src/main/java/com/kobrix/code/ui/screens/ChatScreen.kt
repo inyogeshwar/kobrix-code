@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -174,6 +175,49 @@ fun ChatScreen(
     var composerFocused by remember { mutableStateOf(false) }
     var showPlusTools by remember { mutableStateOf(false) }
     var showStopConfirm by remember { mutableStateOf(false) }
+    val queuedPrompts = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var wasBusy by remember { mutableStateOf(isBusy) }
+    LaunchedEffect(isBusy) {
+        if (wasBusy && !isBusy && queuedPrompts.isNotEmpty()) {
+            val next = queuedPrompts.removeAt(0)
+            onSendPrompt(next)
+        }
+        wasBusy = isBusy
+    }
+    val mentionQuery = remember(input) {
+        Regex("(?:^|\\s)@([^\\s@]*)$").find(input)?.groupValues?.getOrNull(1)
+    }
+    val workspaceMentionFiles = remember(workspaceRootPath, mentionQuery) {
+        if (mentionQuery == null || workspaceRootPath.isBlank()) {
+            emptyList()
+        } else {
+            runCatching {
+                val root = java.io.File(workspaceRootPath)
+                if (!root.exists() || !root.isDirectory) emptyList()
+                else {
+                    val skipped = setOf(".git", "build", "node_modules", ".gradle", ".idea", ".kotlin")
+                    val q = mentionQuery.lowercase()
+                    root.walkTopDown()
+                        .maxDepth(4)
+                        .onEnter { dir -> dir.name !in skipped && !dir.name.startsWith(".") }
+                        .filter { it.isFile }
+                        .map { it.relativeTo(root).path.replace('\\', '/') }
+                        .filter { q.isEmpty() || it.lowercase().contains(q) }
+                        .take(24)
+                        .toList()
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val formatOutgoingPrompt: (String) -> String = { raw ->
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("/btw ", ignoreCase = true)) {
+            val sideQ = trimmed.substring(5).trim()
+            "[Side question — answer concisely without modifying any files] $sideQ"
+        } else {
+            trimmed
+        }
+    }
     val showComposerControls = composerFocused || input.isNotBlank() || isBusy
     var inspectedTool by remember { mutableStateOf<ToolExecutionItem?>(null) }
     var inspectedSubagent by remember { mutableStateOf<SubagentState?>(null) }
@@ -506,6 +550,96 @@ fun ChatScreen(
                 )
             }
 
+            // Queued messages strip while agent is busy
+            AnimatedVisibility(visible = queuedPrompts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = composerOuterPad, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = p.crimsonSoft,
+                        border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            "Queued (${queuedPrompts.size})",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.crimsonPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    queuedPrompts.forEachIndexed { idx, qText ->
+                        Surface(
+                            shape = CircleShape,
+                            color = p.cardBg,
+                            border = BorderStroke(1.dp, p.cardStroke),
+                            shadowElevation = 2.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    qText,
+                                    fontSize = 11.5.sp,
+                                    color = p.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 160.dp)
+                                )
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Remove queued",
+                                    tint = p.textMuted,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable { queuedPrompts.removeAt(idx) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Inline @file autocomplete strip
+            AnimatedVisibility(visible = workspaceMentionFiles.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = composerOuterPad, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    workspaceMentionFiles.forEach { relPath ->
+                        Surface(
+                            shape = CircleShape,
+                            color = p.cardBg,
+                            border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.3f)),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.clickable {
+                                input = input.replace(Regex("@([^\\s@]*)$"), "@$relPath ")
+                            }
+                        ) {
+                            Text(
+                                "@$relPath",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = p.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Quick Tools & Slash Bar when '+' tapped or '/' typed
             AnimatedVisibility(visible = showPlusTools || input.startsWith("/")) {
                 QuickCommandsRibbon(
@@ -702,39 +836,54 @@ fun ChatScreen(
                             Spacer(Modifier.weight(1f))
                         }
 
-                        // Send / Stop Button with tactile spring feedback & elevation
+                        // Send / Queue / Stop Button with tactile spring feedback & elevation
                         val canSend = input.isNotBlank()
+                        val willQueue = isBusy && canSend
                         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         Surface(
                             modifier = Modifier
                                 .size(if (isCompactPhone) 36.dp else 40.dp)
                                 .clickable {
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                    if (isBusy) {
-                                        showStopConfirm = true
-                                    } else if (canSend) {
-                                        val prompt = input.trim()
-                                        input = ""
-                                        onSendPrompt(prompt)
+                                    when {
+                                        willQueue -> {
+                                            queuedPrompts.add(formatOutgoingPrompt(input))
+                                            input = ""
+                                        }
+                                        isBusy -> showStopConfirm = true
+                                        canSend -> {
+                                            val prompt = formatOutgoingPrompt(input)
+                                            input = ""
+                                            onSendPrompt(prompt)
+                                        }
                                     }
                                 },
                             shape = CircleShape,
                             color = when {
+                                willQueue -> p.crimsonPrimary
                                 isBusy -> p.darkTerminalBg
                                 canSend -> p.crimsonPrimary
                                 else -> p.cardElevated
                             },
                             shadowElevation = if (canSend || isBusy) 6.dp else 2.dp,
                             border = when {
-                                isBusy -> BorderStroke(1.5.dp, p.textPrimary)
-                                !canSend -> BorderStroke(1.dp, p.dividerHairline)
+                                isBusy && !willQueue -> BorderStroke(1.5.dp, p.textPrimary)
+                                !canSend && !isBusy -> BorderStroke(1.dp, p.dividerHairline)
                                 else -> null
                             }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    if (isBusy) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
-                                    contentDescription = if (isBusy) "Stop" else "Send",
+                                    when {
+                                        willQueue -> Icons.Rounded.Add
+                                        isBusy -> Icons.Rounded.Stop
+                                        else -> Icons.Rounded.ArrowUpward
+                                    },
+                                    contentDescription = when {
+                                        willQueue -> "Queue message"
+                                        isBusy -> "Stop"
+                                        else -> "Send"
+                                    },
                                     tint = if (isBusy || canSend) Color.White else p.textMuted,
                                     modifier = Modifier.size(if (isCompactPhone) 18.dp else 19.dp)
                                 )
@@ -1966,6 +2115,7 @@ private fun QuickCommandsRibbon(
 ) {
     val p = LocalKobrixPalette.current
     val items = buildList {
+        add("/btw" to "/btw ")
         add("/undo" to "/undo")
         add("/redo" to "/redo")
         add("/compact" to "/compact")
