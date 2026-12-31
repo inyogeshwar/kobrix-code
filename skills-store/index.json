@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "Kobrix Skill Store",
   "skills": [
     {
@@ -15,6 +15,13 @@
       "category": "Game Dev",
       "description": "Godot 4.x GDScript 2.0 architecture, mobile performance, scenes, UI, and headless validation.",
       "file": "skills-store/godot-mobile/SKILL.md"
+    },
+    {
+      "id": "browser",
+      "name": "browser",
+      "category": "Web",
+      "description": "Control the built-in mobile browser for live previews, DOM inspection, navigation, and web verification.",
+      "file": "skills-store/browser/SKILL.md"
     },
     {
       "id": "web-fullstack",
@@ -36,6 +43,34 @@
       "category": "Design",
       "description": "Create, read, and enforce DESIGN.md visual design tokens (colors, typography, spacing, components).",
       "file": "skills-store/design-md/SKILL.md"
+    },
+    {
+      "id": "github-formatting",
+      "name": "github-formatting",
+      "category": "Docs",
+      "description": "Write clear, structured GitHub Flavored Markdown (GFM) responses with tables, alerts, task lists, diffs, and links.",
+      "file": "skills-store/github-formatting/SKILL.md"
+    },
+    {
+      "id": "evidence-before-done",
+      "name": "evidence-before-done",
+      "category": "Core",
+      "description": "Require concrete build, test, or inspection evidence before reporting any task as complete.",
+      "file": "skills-store/evidence-before-done/SKILL.md"
+    },
+    {
+      "id": "skill-authoring",
+      "name": "skill-authoring",
+      "category": "Core",
+      "description": "Author concise, reusable SKILL.md playbooks compatible with Kobrix Code and open agent ecosystems.",
+      "file": "skills-store/skill-authoring/SKILL.md"
+    },
+    {
+      "id": "software-inspection",
+      "name": "software-inspection",
+      "category": "Analysis",
+      "description": "Evidence-first architecture and binary/package inspection workflow for authorized debugging and interoperability.",
+      "file": "skills-store/software-inspection/SKILL.md"
     },
     {
       "id": "security-audit",

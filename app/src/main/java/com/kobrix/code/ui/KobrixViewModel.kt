@@ -221,6 +221,29 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val _toolchains = MutableStateFlow(buildInitialToolchains())
     val toolchains: StateFlow<List<ToolchainItem>> = _toolchains.asStateFlow()
 
+    val networkMonitor = com.kobrix.code.core.network.NetworkMonitor(app)
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
+
+    val appUpdateManager = com.kobrix.code.core.update.AppUpdateManager(app)
+    val updateState: StateFlow<com.kobrix.code.core.update.UpdateUiState> = appUpdateManager.state
+    val updateBannerDismissed: StateFlow<Boolean> = appUpdateManager.bannerDismissed
+
+    fun checkForUpdates(notifyIfAvailable: Boolean = true) {
+        viewModelScope.launch { appUpdateManager.checkForUpdates(notifyIfAvailable) }
+    }
+
+    fun downloadAndInstallUpdate(info: com.kobrix.code.core.update.AppUpdateInfo) {
+        viewModelScope.launch { appUpdateManager.downloadAndInstall(info) }
+    }
+
+    fun installDownloadedUpdate(apkFile: java.io.File) {
+        appUpdateManager.launchInstaller(apkFile)
+    }
+
+    fun dismissUpdateBanner() {
+        appUpdateManager.dismissBanner()
+    }
+
     init {
         _providers.value = repo.loadProviders()
         _mcpServers.value = repo.loadMcpServers()
@@ -243,6 +266,9 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             _activeSession.value = loadedSessions.first()
         }
         refreshFiles()
+        if (networkMonitor.isOnline.value) {
+            viewModelScope.launch { appUpdateManager.checkForUpdates(notifyIfAvailable = true) }
+        }
 
         // Automatically persist live chat messages for active session
         viewModelScope.launch {
@@ -1460,5 +1486,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun updateToolchain(id: String, transform: (ToolchainItem) -> ToolchainItem) {
         _toolchains.update { list -> list.map { if (it.id == id) transform(it) else it } }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        networkMonitor.unregister()
     }
 }
