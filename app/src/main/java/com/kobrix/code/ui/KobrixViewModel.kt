@@ -890,6 +890,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveCustomSkill(name: String, description: String, body: String) {
         KobrixWorkspaceLoader.saveWorkspaceSkill(workspace.activeDir(), name, description, body)
+        com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "skill_installed")
         refreshWorkspaceConfig()
         refreshFiles()
     }

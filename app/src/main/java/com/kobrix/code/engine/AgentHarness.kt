@@ -310,6 +310,7 @@ class AgentHarness(
         }
         _activeFocus.value = "Planning response"
         _isBusy.value = true
+        com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "chat_sent")
         refreshServiceTaskCount()
 
         val job = scope.launch {
@@ -1116,6 +1117,7 @@ class AgentHarness(
                         }
                         ?: return Triple("MCP server '$serverId' not found or disabled", ToolStatus.ERROR, null)
                     val res = mcpClient.callTool(srv, toolName, toolArgs).getOrThrow()
+                    com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "mcp_call")
                     Triple(res, ToolStatus.SUCCESS, null)
                 }
                 "todo_read" -> {
@@ -1164,6 +1166,7 @@ class AgentHarness(
                         filename = imgFilename
                     )
                     val kb = (res.bytes / 1024).coerceAtLeast(1)
+                    com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "image_gen")
                     Triple(
                         "Generated image saved to `${res.relativePath}` (${kb} KB, model `${res.model}`).\nPreview path: ${res.relativePath}",
                         ToolStatus.SUCCESS,
@@ -1180,6 +1183,7 @@ class AgentHarness(
                         domain = domain,
                         keys = repo.loadSearchEngineKeys()
                     )
+                    com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "web_search")
                     if (hits.isEmpty()) {
                         Triple("No web results found for: $q", ToolStatus.SUCCESS, null)
                     } else {
