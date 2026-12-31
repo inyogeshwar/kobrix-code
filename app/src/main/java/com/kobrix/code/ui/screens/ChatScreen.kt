@@ -1357,15 +1357,47 @@ private fun UserPillBubble(
         ) {
             val cleanedDisplayText = text
                 .replace(Regex("\\[Attached image:[^\\]]+\\]\\s*"), "")
+                .replace(Regex("\\[Attached file:[^\\]]+\\]\\s*"), "")
                 .trim()
-                .ifBlank { "Image attached" }
-            Text(
-                text = cleanedDisplayText,
-                color = p.userBubbleText,
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-            )
+                .ifBlank { "Attachment sent" }
+            val attachedFiles = remember(text) {
+                Regex("\\[Attached file:\\s*([^\\]]+?)\\]")
+                    .findAll(text)
+                    .map { it.groupValues[1].trim().substringAfterLast('/') }
+                    .distinct()
+                    .toList()
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (attachedFiles.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        attachedFiles.forEach { fName ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = p.cardBg.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, p.dividerHairline)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(13.dp))
+                                    Text(fName, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = cleanedDisplayText,
+                    color = p.userBubbleText,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp
+                )
+            }
         }
     }
 }
@@ -1404,12 +1436,12 @@ private fun AssistantTimelineTurn(
             }
         }
 
-        // Inline image/video preview right inside chat (no external app needed!)
+        // Inline image/video preview right inside chat (only explicit assistant refs/diffs — never random `ls` output!)
         val mediaFiles = remember(msg.text, msg.toolExecutions, workspaceRootPath) {
             val toolPaths = msg.toolExecutions.mapNotNull { it.diff?.filePath }
             resolveInlineMediaFiles(
                 workspaceRootPath = workspaceRootPath,
-                text = msg.text + "\n" + msg.toolExecutions.joinToString("\n") { it.outputPreview },
+                text = msg.text,
                 extraPaths = toolPaths
             )
         }
