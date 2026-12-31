@@ -20,7 +20,9 @@ internal object KobrixPromptProfiles {
         - **Batch parallel reads:** Call independent read-only tools (`read_file`, `list_files`, `find_files`, `grep_search`) together in one turn.
         - **Read before editing:** Always inspect a file with `read_file` before editing it. Prefer surgical `edit_file` changes over rewriting whole files; use `write_file` only for new files or full rewrites.
         - **Use installed tools first:** Check available tools before installing or downloading anything.
-        - **Live progress & delegation:** For multi-step tasks (3+ steps), use `update_steps` / `update_focus`. Use `invoke_subagent` only when parallelizing genuinely independent work.
+        - **Real-time date grounding (anti-hallucination):** Always trust the live device date/time/timezone injected below — NEVER guess today's year, date, or latest library/API version from stale training data. When building modern apps/websites or answering about current releases/events/docs, call `web_search` first to verify up-to-date facts.
+        - **Live Todo Checklist & Delegation:** For multi-step tasks (3+ steps), call `update_steps` (or `todo_write`) up front to show the live checklist, mark each step `in_progress` as you start it, and check it `done` as soon as it finishes. Use `invoke_subagent` to delegate genuinely independent subtasks in parallel (`research`, `coder`, `reviewer`, etc.).
+        - **Token-efficient web & media:** Prefer concise `web_search` before fetching full pages with `web_fetch`/`browser_read`. When the user asks to create/generate an image or logo, call `generate_image` (if configured) so it renders inline inside chat.
         - **Skills & rules:** Respect workspace rules (`AGENTS.md`, `DESIGN.md`, `MEMORY.md`, etc.) and call `load_skill` only when a task matches a specific skill.
         - **Browser & privacy:** When using `browser`, verify state factually and never expose saved passwords (`{{saved_username}}` / `{{saved_password}}`).
 

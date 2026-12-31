@@ -516,6 +516,52 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putString("vault_$key", value).apply()
     }
 
+    // --- Search Engine Keys (BYOK + Free Fallback) ---
+    fun getSearchEngineMode(): String =
+        prefs.getString("search_engine_mode", "auto") ?: "auto"
+
+    fun setSearchEngineMode(mode: String) {
+        prefs.edit().putString("search_engine_mode", mode.trim().lowercase().ifBlank { "auto" }).apply()
+    }
+
+    fun getSearchApiKey(engine: String): String =
+        prefs.getString("search_key_${engine.lowercase()}", "") ?: ""
+
+    fun setSearchApiKey(engine: String, apiKey: String) {
+        prefs.edit().putString("search_key_${engine.lowercase()}", apiKey.trim()).apply()
+    }
+
+    fun loadSearchEngineKeys(): com.kobrix.code.engine.core.SearchEngineKeys =
+        com.kobrix.code.engine.core.SearchEngineKeys(
+            preferredEngine = getSearchEngineMode(),
+            tavilyKey = getSearchApiKey("tavily"),
+            exaKey = getSearchApiKey("exa"),
+            firecrawlKey = getSearchApiKey("firecrawl"),
+            braveKey = getSearchApiKey("brave")
+        )
+
+    // --- Image Generation (OpenAI-compatible /v1/images/generations) ---
+    fun getImageGenBaseUrl(): String =
+        prefs.getString("image_gen_base_url", "https://api.openai.com/v1") ?: "https://api.openai.com/v1"
+
+    fun setImageGenBaseUrl(url: String) {
+        prefs.edit().putString("image_gen_base_url", url.trim().ifBlank { "https://api.openai.com/v1" }).apply()
+    }
+
+    fun getImageGenApiKey(): String =
+        prefs.getString("image_gen_api_key", "") ?: ""
+
+    fun setImageGenApiKey(apiKey: String) {
+        prefs.edit().putString("image_gen_api_key", apiKey.trim()).apply()
+    }
+
+    fun getImageGenModel(): String =
+        prefs.getString("image_gen_model", "gpt-image-1") ?: "gpt-image-1"
+
+    fun setImageGenModel(model: String) {
+        prefs.edit().putString("image_gen_model", model.trim().ifBlank { "gpt-image-1" }).apply()
+    }
+
     fun removeVaultSecret(key: String) {
         prefs.edit().remove("vault_$key").apply()
     }

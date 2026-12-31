@@ -3,12 +3,17 @@ package com.kobrix.code.engine.core
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
@@ -23,14 +28,24 @@ data class WebSearchHit(
     val source: String
 )
 
+data class SearchEngineKeys(
+    val preferredEngine: String = "auto", // auto | free | tavily | exa | firecrawl | brave
+    val tavilyKey: String = "",
+    val exaKey: String = "",
+    val firecrawlKey: String = "",
+    val braveKey: String = ""
+)
+
 /**
- * Kobrix Code zero-key web search cascade + SSRF-hardened web fetch engine.
+ * Kobrix Code multi-engine web search (optional BYOK keys + free zero-key cascade)
+ * and SSRF-hardened, token-saving web fetch engine.
  * Public-only DNS blocks loopback, RFC1918 private LAN, CGNAT, link-local,
  * cloud metadata (169.254.169.254), and multicast targets on every hop.
  */
 object KobrixWebEngine {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     private val publicDns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
@@ -89,13 +104,13 @@ object KobrixWebEngine {
         return uri
     }
 
-    suspend fun safeFetch(rawUrl: String, maxChars: Int = 12_000): String = withContext(Dispatchers.IO) {
+    suspend fun safeFetch(rawUrl: String, maxChars: Int = 5_000): String = withContext(Dispatchers.IO) {
         var current = validateHttpUrl(rawUrl).toString()
         val maxRedirects = 5
         repeat(maxRedirects + 1) { hop ->
             val req = Request.Builder()
                 .url(current)
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 KobrixCode/1.6")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 KobrixCode/1.7")
                 .header("Accept", "text/html,application/xhtml+xml,text/plain,application/json,*/*")
                 .get()
                 .build()
@@ -114,10 +129,10 @@ object KobrixWebEngine {
                 val text = if (ctype.contains("html") || rawBody.trimStart().startsWith("<")) {
                     htmlToReadableText(rawBody)
                 } else {
-                    rawBody
+                    compactText(rawBody)
                 }
                 val clipped = if (text.length > maxChars) {
-                    text.take(maxChars) + "\n\n[Truncated to $maxChars chars]"
+                    text.take(maxChars) + "\n\n[Truncated to $maxChars chars for token efficiency]"
                 } else text
                 return@withContext "URL: $current\n\n$clipped"
             }
@@ -128,7 +143,8 @@ object KobrixWebEngine {
     suspend fun webSearch(
         query: String,
         maxResults: Int = 6,
-        domain: String? = null
+        domain: String? = null,
+        keys: SearchEngineKeys = SearchEngineKeys()
     ): List<WebSearchHit> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
@@ -144,7 +160,29 @@ object KobrixWebEngine {
             }
         }
 
-        runCatching { searchDuckDuckGoHtml(fullQuery, limit) }.getOrNull()?.let(::addAll)
+        val pref = keys.preferredEngine.trim().lowercase()
+        val tryOrder: List<Pair<String, () -> List<WebSearchHit>>> = buildList {
+            if (pref == "tavily" && keys.tavilyKey.isNotBlank()) add("tavily" to { searchTavily(fullQuery, limit, keys.tavilyKey) })
+            if (pref == "exa" && keys.exaKey.isNotBlank()) add("exa" to { searchExa(fullQuery, limit, keys.exaKey) })
+            if (pref == "firecrawl" && keys.firecrawlKey.isNotBlank()) add("firecrawl" to { searchFirecrawl(fullQuery, limit, keys.firecrawlKey) })
+            if (pref == "brave" && keys.braveKey.isNotBlank()) add("brave" to { searchBrave(fullQuery, limit, keys.braveKey) })
+            if (pref == "auto") {
+                if (keys.tavilyKey.isNotBlank()) add("tavily" to { searchTavily(fullQuery, limit, keys.tavilyKey) })
+                if (keys.exaKey.isNotBlank()) add("exa" to { searchExa(fullQuery, limit, keys.exaKey) })
+                if (keys.firecrawlKey.isNotBlank()) add("firecrawl" to { searchFirecrawl(fullQuery, limit, keys.firecrawlKey) })
+                if (keys.braveKey.isNotBlank()) add("brave" to { searchBrave(fullQuery, limit, keys.braveKey) })
+            }
+        }
+
+        for ((_, fn) in tryOrder) {
+            if (combined.size >= limit) break
+            runCatching { fn() }.getOrNull()?.let(::addAll)
+        }
+
+        // Always fall back to zero-key free cascade if paid engine returned empty/failed or mode is free/auto
+        if (combined.size < limit) {
+            runCatching { searchDuckDuckGoHtml(fullQuery, limit) }.getOrNull()?.let(::addAll)
+        }
         if (combined.size < limit) {
             runCatching { searchDuckDuckGoLite(fullQuery, limit) }.getOrNull()?.let(::addAll)
         }
@@ -156,6 +194,103 @@ object KobrixWebEngine {
         }
         combined.values.toList()
     }
+
+    private fun searchTavily(query: String, limit: Int, apiKey: String): List<WebSearchHit> {
+        val payload = buildJsonObject {
+            put("api_key", JsonPrimitive(apiKey.trim()))
+            put("query", JsonPrimitive(query))
+            put("max_results", JsonPrimitive(limit))
+            put("search_depth", JsonPrimitive("basic"))
+        }.toString()
+        val req = Request.Builder()
+            .url("https://api.tavily.com/search")
+            .header("Content-Type", "application/json")
+            .post(payload.toRequestBody(jsonMedia))
+            .build()
+        val body = safeClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+        if (body.isBlank()) return emptyList()
+        val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray ?: return emptyList()
+        return results.take(limit).mapNotNull { el ->
+            val obj = el.jsonObject
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val snippet = obj["content"]?.jsonPrimitive?.contentOrNull.orEmpty().take(300)
+            if (url.startsWith("http") && title.isNotBlank()) WebSearchHit(title, url, snippet, "Tavily") else null
+        }
+    }
+
+    private fun searchExa(query: String, limit: Int, apiKey: String): List<WebSearchHit> {
+        val payload = buildJsonObject {
+            put("query", JsonPrimitive(query))
+            put("numResults", JsonPrimitive(limit))
+            put("type", JsonPrimitive("auto"))
+        }.toString()
+        val req = Request.Builder()
+            .url("https://api.exa.ai/search")
+            .header("x-api-key", apiKey.trim())
+            .header("Content-Type", "application/json")
+            .post(payload.toRequestBody(jsonMedia))
+            .build()
+        val body = safeClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+        if (body.isBlank()) return emptyList()
+        val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray ?: return emptyList()
+        return results.take(limit).mapNotNull { el ->
+            val obj = el.jsonObject
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val snippet = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty().take(300)
+            if (url.startsWith("http") && title.isNotBlank()) WebSearchHit(title, url, snippet, "Exa") else null
+        }
+    }
+
+    private fun searchFirecrawl(query: String, limit: Int, apiKey: String): List<WebSearchHit> {
+        val payload = buildJsonObject {
+            put("query", JsonPrimitive(query))
+            put("limit", JsonPrimitive(limit))
+        }.toString()
+        val req = Request.Builder()
+            .url("https://api.firecrawl.dev/v1/search")
+            .header("Authorization", "Bearer ${apiKey.trim()}")
+            .header("Content-Type", "application/json")
+            .post(payload.toRequestBody(jsonMedia))
+            .build()
+        val body = safeClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+        if (body.isBlank()) return emptyList()
+        val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray ?: return emptyList()
+        return data.take(limit).mapNotNull { el ->
+            val obj = el.jsonObject
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val snippet = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty().take(300)
+            if (url.startsWith("http") && title.isNotBlank()) WebSearchHit(title, url, snippet, "Firecrawl") else null
+        }
+    }
+
+    private fun searchBrave(query: String, limit: Int, apiKey: String): List<WebSearchHit> {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        val req = Request.Builder()
+            .url("https://api.search.brave.com/res/v1/web/search?q=$enc&count=$limit")
+            .header("Accept", "application/json")
+            .header("X-Subscription-Token", apiKey.trim())
+            .get()
+            .build()
+        val body = safeClient.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" }
+        if (body.isBlank()) return emptyList()
+        val results = json.parseToJsonElement(body).jsonObject["web"]?.jsonObject?.get("results")?.jsonArray ?: return emptyList()
+        return results.take(limit).mapNotNull { el ->
+            val obj = el.jsonObject
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val snippet = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty().take(300)
+            if (url.startsWith("http") && title.isNotBlank()) WebSearchHit(title, url, snippet, "Brave") else null
+        }
+    }
+
+    fun compactText(raw: String): String = raw
+        .replace("\r\n", "\n")
+        .replace(Regex("[ \\t]+"), " ")
+        .replace(Regex("\\n[ \\t]*\\n+"), "\n\n")
+        .trim()
 
     private fun searchDuckDuckGoHtml(query: String, limit: Int): List<WebSearchHit> {
         val enc = URLEncoder.encode(query, "UTF-8")

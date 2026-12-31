@@ -509,6 +509,7 @@ class AgentHarness(
                 val parallelizable = setOf(
                     "list_files", "find_files", "read_file", "batch_read", "grep_search", "project_map",
                     "load_skill", "read_memory", "web_search", "web_fetch", "browser_read", "mcp_call", "task_output", "list_tasks",
+                    "get_current_time", "todo_read",
                     "invoke_subagent", "manage_subagents", "update_focus", "update_steps"
                 )
 
@@ -1115,11 +1116,61 @@ class AgentHarness(
                     val res = mcpClient.callTool(srv, toolName, toolArgs).getOrThrow()
                     Triple(res, ToolStatus.SUCCESS, null)
                 }
+                "todo_read" -> {
+                    val steps = _agentSteps.value
+                    if (steps.isEmpty()) {
+                        Triple("No todo steps recorded yet. Use `update_steps` / `todo_write` to create a checklist.", ToolStatus.SUCCESS, null)
+                    } else {
+                        val doneCount = steps.count { it.status == AgentStepStatus.DONE }
+                        val lines = steps.mapIndexed { idx, s ->
+                            val mark = when (s.status) {
+                                AgentStepStatus.DONE -> "[x]"
+                                AgentStepStatus.IN_PROGRESS -> "[~]"
+                                AgentStepStatus.SKIPPED -> "[-]"
+                                AgentStepStatus.FAILED -> "[!]"
+                                AgentStepStatus.PENDING -> "[ ]"
+                            }
+                            "${idx + 1}. $mark ${s.title} (${s.status.name.lowercase()})"
+                        }.joinToString("\n")
+                        Triple("Todo Checklist ($doneCount/${steps.size} done):\n$lines", ToolStatus.SUCCESS, null)
+                    }
+                }
+                "get_current_time" -> {
+                    Triple(formatLiveClockContext(), ToolStatus.SUCCESS, null)
+                }
+                "generate_image" -> {
+                    val imgPrompt = str("prompt").trim()
+                    val imgSize = str("size").trim().ifBlank { "1024x1024" }
+                    val imgFilename = str("filename").trim()
+                    val baseUrl = repo.getImageGenBaseUrl()
+                    val imgKey = repo.getImageGenApiKey()
+                    val imgModel = repo.getImageGenModel()
+                    val res = com.kobrix.code.engine.core.KobrixImageEngine.generateImage(
+                        workspaceDir = workspace.activeDir(),
+                        baseUrl = baseUrl,
+                        apiKey = imgKey,
+                        model = imgModel,
+                        prompt = imgPrompt,
+                        size = imgSize,
+                        filename = imgFilename
+                    )
+                    val kb = (res.bytes / 1024).coerceAtLeast(1)
+                    Triple(
+                        "Generated image saved to `${res.relativePath}` (${kb} KB, model `${res.model}`).\nPreview path: ${res.relativePath}",
+                        ToolStatus.SUCCESS,
+                        null
+                    )
+                }
                 "web_search" -> {
                     val q = str("query").trim()
                     val domain = str("domain").trim().ifBlank { null }
                     val limit = (intVal("max_results") ?: 6).coerceIn(1, 10)
-                    val hits = KobrixWebEngine.webSearch(q, maxResults = limit, domain = domain)
+                    val hits = KobrixWebEngine.webSearch(
+                        query = q,
+                        maxResults = limit,
+                        domain = domain,
+                        keys = repo.loadSearchEngineKeys()
+                    )
                     if (hits.isEmpty()) {
                         Triple("No web results found for: $q", ToolStatus.SUCCESS, null)
                     } else {
@@ -1132,13 +1183,13 @@ class AgentHarness(
                 }
                 "web_fetch" -> {
                     val url = str("url").trim()
-                    val maxChars = (intVal("max_chars") ?: 12_000).coerceIn(1_000, 32_000)
+                    val maxChars = (intVal("max_chars") ?: 5_000).coerceIn(1_000, 24_000)
                     require(url.startsWith("http://") || url.startsWith("https://")) { "URL must start with http:// or https://" }
                     val summary = KobrixWebEngine.safeFetch(url, maxChars = maxChars)
                     Triple(summary, ToolStatus.SUCCESS, null)
                 }
                 "browser_read" -> {
-                    val maxChars = (intVal("max_chars") ?: 8_000).coerceIn(500, 24_000)
+                    val maxChars = (intVal("max_chars") ?: 3_500).coerceIn(500, 16_000)
                     val res = browser.executeAiAction(
                         action = "read",
                         url = "",
@@ -1148,7 +1199,11 @@ class AgentHarness(
                         submit = false,
                         promptMessage = ""
                     )
-                    Triple(res.take(maxChars), ToolStatus.SUCCESS, null)
+                    val compacted = KobrixWebEngine.compactText(res)
+                    val out = if (compacted.length > maxChars) {
+                        compacted.take(maxChars) + "\n\n[Truncated to $maxChars chars for token efficiency]"
+                    } else compacted
+                    Triple(out, ToolStatus.SUCCESS, null)
                 }
                 "browser" -> {
                     val action = str("action").ifBlank { "read" }
@@ -1328,7 +1383,24 @@ class AgentHarness(
         "find_by_name" -> "find_files"
         "run_command" -> "run_shell"
         "read_url_content" -> "web_fetch"
+        "todo_write", "update_todo", "set_steps" -> "update_steps"
+        "current_time", "get_date", "now" -> "get_current_time"
         else -> toolName
+    }
+
+    private fun formatLiveClockContext(): String {
+        val now = java.util.Date()
+        val tz = java.util.TimeZone.getDefault()
+        val localFmt = java.text.SimpleDateFormat("EEEE, yyyy-MM-dd HH:mm:ss z (XXX)", java.util.Locale.US).apply {
+            timeZone = tz
+        }
+        val utcFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val yearFmt = java.text.SimpleDateFormat("yyyy", java.util.Locale.US).apply {
+            timeZone = tz
+        }
+        return "Local time: ${localFmt.format(now)} | UTC: ${utcFmt.format(now)} | Current year: ${yearFmt.format(now)} | Timezone: ${tz.id}"
     }
 
     private fun sliceLinesIfRequested(raw: String, startLine: Int?, endLine: Int?): String {
@@ -1477,6 +1549,8 @@ class AgentHarness(
             appendLine("Execution target: ON-DEVICE PHONE WORKSPACE (${sandbox.statusSummary()}, workspace: ${workspace.activeDir().absolutePath})")
         }
         appendLine("Current mode: ${mode.label} — ${mode.description}")
+        appendLine("LIVE CLOCK: ${formatLiveClockContext()}")
+        appendLine("Date awareness: Always treat this live clock as today's real date/time. Do not assume outdated training-cutoff years or stale APIs/versions; verify current facts via `web_search` when recency matters.")
         if (workspaceCfg.configPath != null) {
             appendLine("Detected project config: ${workspaceCfg.configPath} (defaultModel=${workspaceCfg.defaultModel ?: "auto"})")
         }
@@ -1655,9 +1729,11 @@ class AgentHarness(
             WireToolDef("read_memory", "Recall structured persistent project memory (supports optional query filter)", schema("query" to "Optional keywords to filter relevant memory entries")),
             WireToolDef("task_output", "Read recent log lines and status of a background task", schema("task_id" to "Background task ID", "tail_lines" to "Optional line count (default 80)", required = listOf("task_id"))),
             WireToolDef("list_tasks", "List running and completed background tasks", schema()),
-            WireToolDef("web_search", "Free zero-key web search cascade (DuckDuckGo HTML -> Lite -> Bing -> Wikipedia). Optional domain filter.", schema("query" to "Search query", "domain" to "Optional site domain filter", "max_results" to "Max results 1-10 (default 6)", required = listOf("query"))),
-            WireToolDef("web_fetch", "SSRF-hardened HTTP fetch that converts a public http/https URL into clean readable text", schema("url" to "Full http:// or https:// URL", "max_chars" to "Optional char limit (default 12000)", required = listOf("url"))),
-            WireToolDef("browser_read", "Read the currently open in-app browser page snapshot (URL, title, visible text, and interactive elements)", schema("max_chars" to "Optional max chars (default 8000)")),
+            WireToolDef("web_search", "Multi-engine web search (uses user's configured Tavily/Exa/Firecrawl/Brave API key first, auto-falling back to free DuckDuckGo -> Bing -> Wikipedia). Optional domain filter.", schema("query" to "Search query", "domain" to "Optional site domain filter", "max_results" to "Max results 1-10 (default 6)", required = listOf("query"))),
+            WireToolDef("web_fetch", "SSRF-hardened, token-saving HTTP fetch that converts a public http/https URL into clean readable text", schema("url" to "Full http:// or https:// URL", "max_chars" to "Optional char limit (default 5000)", required = listOf("url"))),
+            WireToolDef("browser_read", "Read the currently open in-app browser page snapshot (compact, token-saving URL, title, visible text, interactive elements)", schema("max_chars" to "Optional max chars (default 3500)")),
+            WireToolDef("get_current_time", "Get the exact live local date, day of week, time, timezone offset, and UTC timestamp from the device clock", schema()),
+            WireToolDef("todo_read", "Read the current live Todo checklist and completion counts", schema()),
             WireToolDef(
                 "browser",
                 "Control the built-in interactive on-device WebView browser. Actions: open, read, click, type, scroll, desktop, screenshot, ask_user.",
@@ -1679,7 +1755,7 @@ class AgentHarness(
         }
         if (!isSubagent) {
             readTools.add(WireToolDef("update_focus", "Update live status summary shown to the user during multi-step work", schema("focus" to "Short present-participle phrase (3-8 words)", required = listOf("focus"))))
-            readTools.add(WireToolDef("update_steps", "Update live ordered step checklist shown to the user", stepsSchema))
+            readTools.add(WireToolDef("update_steps", "Create or update the live Todo checklist shown to the user with checkmarks (pending, in_progress, done, skipped, failed). Alias: todo_write.", stepsSchema))
             readTools.add(WireToolDef("ask_user", "Ask the user a clarifying question with optional clickable choices and wait for reply", askUserSchema))
             readTools.add(WireToolDef("save_memory", "Save structured project knowledge to persistent memory (.kobrix/MEMORY.md)", schema("title" to "Short title", "entry" to "Knowledge or decision to persist", "category" to "ARCHITECTURE | CONVENTION | BUG_FIX | WORKFLOW | USER_PREF", "replace" to "true to replace all memory", required = listOf("entry"))))
             readTools.add(
@@ -1708,6 +1784,7 @@ class AgentHarness(
             WireToolDef("delete_file", "Delete a workspace file with undo checkpoint", schema("path" to "Relative path", required = listOf("path"))),
             WireToolDef("move_file", "Move or rename a workspace file with undo checkpoint", schema("from_path" to "Source path", "to_path" to "Destination path", required = listOf("from_path", "to_path"))),
             WireToolDef("verify_workspace", "Auto-detect project build/type/syntax checkers (Godot, Gradle, TS/Node, Python, Rust, Go) and run verification", schema()),
+            WireToolDef("generate_image", "Generate an image/logo using the user's configured OpenAI-compatible image API (Settings -> Search & image APIs) and save to <workspace>/generated/ for inline chat preview", schema("prompt" to "Detailed visual prompt", "size" to "Optional size e.g. 1024x1024, 1536x1024, 1024x1536", "filename" to "Optional output filename slug", required = listOf("prompt"))),
             WireToolDef("run_shell", "Run a shell command on-device (Ubuntu PRoot / sh) or Remote SSH with timeout", schema("command" to "Shell command to execute", "timeout_sec" to "Optional timeout seconds (default 90, max 300)", required = listOf("command"))),
             WireToolDef("start_background", "Start a long-running background server/watcher/build and return its task_id", schema("command" to "Command to run in background", "label" to "Short label", required = listOf("command"))),
             WireToolDef("stop_task", "Stop a running background task by task_id", schema("task_id" to "Background task ID", required = listOf("task_id")))

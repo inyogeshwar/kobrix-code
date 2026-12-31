@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
@@ -97,7 +99,7 @@ import com.kobrix.code.ui.theme.KobrixAuraBackground
 import com.kobrix.code.ui.theme.LocalKobrixPalette
 
 private enum class SettingsDetailTopic {
-    NONE, PERMISSIONS, SKILLS_MCP, CLI_AGENT, LINUX_TOOLS, APP_GAME_BUILD, REVERSE_ENGINEERING, SSH_MANAGER, APPEARANCE, ABOUT
+    NONE, PERMISSIONS, SKILLS_MCP, CLI_AGENT, LINUX_TOOLS, APP_GAME_BUILD, REVERSE_ENGINEERING, WEB_AND_IMAGE, SSH_MANAGER, APPEARANCE, ABOUT
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -269,6 +271,13 @@ fun SettingsScreen(
                             title = "Browser",
                             subtitle = "Watch live WebView preview, console logs...",
                             onClick = onOpenBrowser
+                        )
+                        HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
+                        SettingsMenuRow(
+                            icon = Icons.Rounded.Image,
+                            title = "Search & image APIs",
+                            subtitle = "Tavily/Exa/Brave search keys & image gen API...",
+                            onClick = { activeTopic = SettingsDetailTopic.WEB_AND_IMAGE }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
@@ -1266,6 +1275,136 @@ private fun SettingsTopicSheetContent(
                             Switch(checked = showMascot, onCheckedChange = onToggleShowMascot)
                         }
                     }
+                }
+            }
+
+            SettingsDetailTopic.WEB_AND_IMAGE -> {
+                val repo = remember(context) { com.kobrix.code.core.storage.ProviderCatalogRepository(context) }
+                var searchMode by remember { mutableStateOf(repo.getSearchEngineMode()) }
+                var tavilyKey by remember { mutableStateOf(repo.getSearchApiKey("tavily")) }
+                var exaKey by remember { mutableStateOf(repo.getSearchApiKey("exa")) }
+                var firecrawlKey by remember { mutableStateOf(repo.getSearchApiKey("firecrawl")) }
+                var braveKey by remember { mutableStateOf(repo.getSearchApiKey("brave")) }
+                var imgBaseUrl by remember { mutableStateOf(repo.getImageGenBaseUrl()) }
+                var imgApiKey by remember { mutableStateOf(repo.getImageGenApiKey()) }
+                var imgModel by remember { mutableStateOf(repo.getImageGenModel()) }
+                var savedBanner by remember { mutableStateOf<String?>(null) }
+
+                Text("Search & image APIs", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Text(
+                    "Token Saver is active by default (browser_read: 3,500 chars · web_fetch: 5,000 chars). Optional API keys are stored encrypted on this device and auto-fall back to free search if unavailable.",
+                    fontSize = 12.5.sp,
+                    color = p.textMuted
+                )
+
+                Text("Preferred Search Engine", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                val modes = listOf("auto" to "Auto", "free" to "Free Only", "tavily" to "Tavily", "exa" to "Exa", "firecrawl" to "Firecrawl", "brave" to "Brave")
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    modes.forEach { (id, label) ->
+                        val selected = searchMode == id
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) p.crimsonSoft else p.cardBg,
+                            border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                            modifier = Modifier.clickable { searchMode = id }
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) p.crimsonPrimary else p.textPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = tavilyKey,
+                    onValueChange = { tavilyKey = it },
+                    label = { Text("Tavily API Key (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                OutlinedTextField(
+                    value = exaKey,
+                    onValueChange = { exaKey = it },
+                    label = { Text("Exa API Key (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                OutlinedTextField(
+                    value = firecrawlKey,
+                    onValueChange = { firecrawlKey = it },
+                    label = { Text("Firecrawl API Key (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                OutlinedTextField(
+                    value = braveKey,
+                    onValueChange = { braveKey = it },
+                    label = { Text("Brave Search API Key (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(vertical = 6.dp))
+                Text("Image Generation (generate_image)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                Text(
+                    "OpenAI-compatible POST /v1/images/generations. Generated PNGs save to <workspace>/generated/ and render inline inside chat.",
+                    fontSize = 12.sp,
+                    color = p.textMuted
+                )
+                OutlinedTextField(
+                    value = imgBaseUrl,
+                    onValueChange = { imgBaseUrl = it },
+                    label = { Text("Image API Base URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                OutlinedTextField(
+                    value = imgModel,
+                    onValueChange = { imgModel = it },
+                    label = { Text("Image Model (e.g. gpt-image-1, dall-e-3)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                OutlinedTextField(
+                    value = imgApiKey,
+                    onValueChange = { imgApiKey = it },
+                    label = { Text("Image API Key") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                savedBanner?.let { msg ->
+                    Text(msg, fontSize = 12.sp, color = p.emeraldBadge, fontWeight = FontWeight.SemiBold)
+                }
+
+                Button(
+                    onClick = {
+                        repo.setSearchEngineMode(searchMode)
+                        repo.setSearchApiKey("tavily", tavilyKey)
+                        repo.setSearchApiKey("exa", exaKey)
+                        repo.setSearchApiKey("firecrawl", firecrawlKey)
+                        repo.setSearchApiKey("brave", braveKey)
+                        repo.setImageGenBaseUrl(imgBaseUrl)
+                        repo.setImageGenModel(imgModel)
+                        repo.setImageGenApiKey(imgApiKey)
+                        savedBanner = "Saved securely to encrypted device vault."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                ) {
+                    Text("Save Search & Image Settings", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
             }
 

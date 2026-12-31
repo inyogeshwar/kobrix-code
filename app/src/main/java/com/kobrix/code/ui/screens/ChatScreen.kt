@@ -52,11 +52,14 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -65,6 +68,9 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -98,6 +104,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -182,9 +189,14 @@ fun ChatScreen(
     var showPlusTools by remember { mutableStateOf(false) }
     var showStopConfirm by remember { mutableStateOf(false) }
     val queuedPrompts = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var pendingImmediateSend by remember { mutableStateOf<String?>(null) }
     var wasBusy by remember { mutableStateOf(isBusy) }
-    LaunchedEffect(isBusy) {
-        if (wasBusy && !isBusy && queuedPrompts.isNotEmpty()) {
+    LaunchedEffect(isBusy, pendingImmediateSend) {
+        if (!isBusy && pendingImmediateSend != null) {
+            val urgent = pendingImmediateSend
+            pendingImmediateSend = null
+            if (!urgent.isNullOrBlank()) onSendPrompt(urgent)
+        } else if (wasBusy && !isBusy && queuedPrompts.isNotEmpty()) {
             val next = queuedPrompts.removeAt(0)
             onSendPrompt(next)
         }
@@ -581,7 +593,7 @@ fun ChatScreen(
                 )
             }
 
-            // Queued messages strip while agent is busy
+            // Queued / Quick messages strip while agent is busy (Edit, Send Now, Delete)
             AnimatedVisibility(visible = queuedPrompts.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -612,7 +624,7 @@ fun ChatScreen(
                             shadowElevation = 2.dp
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -622,16 +634,72 @@ fun ChatScreen(
                                     color = p.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 160.dp)
+                                    modifier = Modifier.widthIn(max = 140.dp)
                                 )
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "Remove queued",
-                                    tint = p.textMuted,
+                                // Edit: load back into composer
+                                Surface(
+                                    shape = CircleShape,
+                                    color = p.cardElevated,
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(22.dp)
+                                        .clickable {
+                                            input = qText
+                                            queuedPrompts.removeAt(idx)
+                                            composerFocused = true
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Rounded.Edit,
+                                            contentDescription = "Edit queued",
+                                            tint = p.textPrimary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                                // Send Now: stop current run & dispatch immediately
+                                Surface(
+                                    shape = CircleShape,
+                                    color = p.crimsonPrimary,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clickable {
+                                            val urgent = queuedPrompts.removeAt(idx)
+                                            pendingImmediateSend = urgent
+                                            if (isBusy) {
+                                                onStop()
+                                            } else {
+                                                pendingImmediateSend = null
+                                                onSendPrompt(urgent)
+                                            }
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Rounded.ArrowUpward,
+                                            contentDescription = "Send now",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                                // Delete queued message
+                                Surface(
+                                    shape = CircleShape,
+                                    color = p.cardElevated,
+                                    modifier = Modifier
+                                        .size(22.dp)
                                         .clickable { queuedPrompts.removeAt(idx) }
-                                )
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Delete queued",
+                                            tint = p.textMuted,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1218,8 +1286,10 @@ private fun AgentOrchestrationStrip(
     onInspectSubagent: (SubagentState) -> Unit
 ) {
     val p = LocalKobrixPalette.current
-    var stepsExpanded by remember { mutableStateOf(false) }
+    val hasActiveStep = steps.any { it.status == AgentStepStatus.IN_PROGRESS }
+    var stepsExpanded by remember(hasActiveStep) { mutableStateOf(hasActiveStep) }
     val doneCount = steps.count { it.status == AgentStepStatus.DONE }
+    val progress = if (steps.isNotEmpty()) doneCount.toFloat() / steps.size.toFloat() else 0f
 
     Surface(
         modifier = Modifier
@@ -1239,7 +1309,7 @@ private fun AgentOrchestrationStrip(
                 Icon(Icons.Rounded.Bolt, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = activeFocus?.ifBlank { null } ?: "Steps ($doneCount/${steps.size})",
+                    text = activeFocus?.ifBlank { null } ?: "Todo · $doneCount/${steps.size} done",
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = p.textPrimary,
@@ -1248,12 +1318,12 @@ private fun AgentOrchestrationStrip(
                     modifier = Modifier.weight(1f)
                 )
                 if (steps.isNotEmpty()) {
-                    Surface(shape = CircleShape, color = p.emeraldSoft) {
+                    Surface(shape = CircleShape, color = if (doneCount == steps.size) p.emeraldSoft else p.crimsonSoft) {
                         Text(
                             text = "$doneCount/${steps.size}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = p.emeraldBadge,
+                            color = if (doneCount == steps.size) p.emeraldBadge else p.crimsonPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -1267,8 +1337,20 @@ private fun AgentOrchestrationStrip(
                 }
             }
 
+            if (steps.isNotEmpty()) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape),
+                    color = if (doneCount == steps.size) p.emeraldBadge else p.crimsonPrimary,
+                    trackColor = p.dividerHairline
+                )
+            }
+
             AnimatedVisibility(visible = stepsExpanded && steps.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     steps.forEach { st ->
                         val color = when (st.status) {
                             AgentStepStatus.DONE -> p.emeraldBadge
@@ -1276,9 +1358,22 @@ private fun AgentOrchestrationStrip(
                             AgentStepStatus.FAILED -> Color(0xFFDC2626)
                             else -> p.textMuted
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(st.status.symbol, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = color, fontWeight = FontWeight.Bold)
-                            Text(st.title, fontSize = 12.sp, color = if (st.status == AgentStepStatus.DONE) p.textMuted else p.textPrimary)
+                        val icon = when (st.status) {
+                            AgentStepStatus.DONE -> Icons.Rounded.CheckCircle
+                            AgentStepStatus.FAILED -> Icons.Rounded.Error
+                            AgentStepStatus.IN_PROGRESS -> Icons.Rounded.PlayCircle
+                            AgentStepStatus.SKIPPED -> Icons.Rounded.RemoveCircleOutline
+                            AgentStepStatus.PENDING -> Icons.Rounded.RadioButtonUnchecked
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(icon, contentDescription = st.status.name, tint = color, modifier = Modifier.size(15.dp))
+                            Text(
+                                st.title,
+                                fontSize = 12.sp,
+                                fontWeight = if (st.status == AgentStepStatus.IN_PROGRESS) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (st.status == AgentStepStatus.DONE || st.status == AgentStepStatus.SKIPPED) p.textMuted else p.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
