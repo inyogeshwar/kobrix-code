@@ -319,7 +319,7 @@ fun SelectModelSheet(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = if (model.isFree) "Free model · ${prov.name}" else "${prov.name} · ${model.contextWindow / 1000}k ctx",
+                                        text = if (model.isFree) "${prov.name} · ${model.contextWindow / 1000}k ctx · Free" else "${prov.name} · ${model.contextWindow / 1000}k ctx",
                                         fontSize = 12.5.sp,
                                         color = p.textMuted
                                     )

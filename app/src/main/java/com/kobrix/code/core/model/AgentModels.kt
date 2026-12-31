@@ -43,10 +43,10 @@ data class AiModelSpec(
     val maxOutputTokens: Int
 ) {
     val isFree: Boolean
-        get() = inputPricePer1M == 0.0 && outputPricePer1M == 0.0 ||
-            id.contains(":free", ignoreCase = true) ||
-            displayName.contains("free", ignoreCase = true)
+        get() = FREE_MODEL_REGEX.containsMatchIn(id) || FREE_MODEL_REGEX.containsMatchIn(displayName)
 }
+
+private val FREE_MODEL_REGEX = Regex("(?i)(?:^|[:\\-_\\s(/])free(?:$|[\\-_\\s)/])")
 
 @Serializable
 data class AiProviderSpec(
