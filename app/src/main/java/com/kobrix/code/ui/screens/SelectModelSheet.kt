@@ -92,32 +92,38 @@ fun SelectModelSheet(
     var showEffortOptions by remember { mutableStateOf(false) }
     var showModeOptions by remember { mutableStateOf(false) }
 
-    val activeProvider = providers.firstOrNull { it.id == selectedProviderId } ?: providers.firstOrNull()
     val configuredMap = remember(configuredProviders) { configuredProviders.associateBy { it.id } }
     val enabledIds = remember(configuredProviders) {
         configuredProviders.filter { it.enabled }.map { it.id }.toSet()
     }
+    val activeProvider = providers.firstOrNull { it.id == selectedProviderId && (it.id in enabledIds || getApiKey(it.id).isNotBlank()) }
+        ?: providers.firstOrNull { it.id in enabledIds || getApiKey(it.id).isNotBlank() }
+    var activeFilterProviderId by remember { mutableStateOf("all") }
 
-    val quickModels: List<Pair<AiProviderSpec, AiModelSpec>> = remember(providers, selectedProviderId, enabledIds) {
+    val configuredActiveProviders = remember(providers, enabledIds) {
+        providers.filter { it.id in enabledIds || getApiKey(it.id).isNotBlank() }
+    }
+
+    val quickModels: List<Pair<AiProviderSpec, AiModelSpec>> = remember(configuredActiveProviders, activeFilterProviderId, selectedModelId) {
         val list = mutableListOf<Pair<AiProviderSpec, AiModelSpec>>()
-        if (activeProvider != null) {
-            val prioritized = activeProvider.models.sortedByDescending {
+        val targets = if (activeFilterProviderId == "all") configuredActiveProviders
+        else configuredActiveProviders.filter { it.id == activeFilterProviderId }
+        targets.forEach { prov ->
+            val prioritized = prov.models.sortedByDescending {
                 when {
-                    it.id == selectedModelId -> 3
+                    prov.id == selectedProviderId && it.id == selectedModelId -> 3
                     it.isFree -> 2
                     it.supportsReasoning -> 1
                     else -> 0
                 }
             }
-            prioritized.take(6).forEach { list.add(activeProvider to it) }
+            prioritized.take(if (activeFilterProviderId == "all") 8 else 60).forEach { list.add(prov to it) }
         }
-        providers.filter { it.id in enabledIds && it.id != selectedProviderId }.forEach { prov ->
-            prov.models.take(3).forEach { list.add(prov to it) }
-        }
-        list.distinctBy { "${it.first.id}:${it.second.id}" }.take(10)
+        list.distinctBy { "${it.first.id}:${it.second.id}" }
     }
 
-    val currentModelName = activeProvider?.models?.firstOrNull { it.id == selectedModelId }?.displayName ?: selectedModelId
+    val currentModelName = activeProvider?.models?.firstOrNull { it.id == selectedModelId }?.displayName
+        ?: selectedModelId.ifBlank { "No model selected" }
     val drillingProvider = remember(providers, drillingProviderId) {
         drillingProviderId?.let { id -> providers.firstOrNull { it.id == id } }
     }
@@ -192,7 +198,78 @@ fun SelectModelSheet(
             Spacer(Modifier.height(6.dp))
 
             if (!showFullCatalog) {
-                // Quick Active Provider Models Card
+                // Provider Filter Chips (when user has added 2+ providers)
+                if (configuredActiveProviders.size >= 2) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val allSel = activeFilterProviderId == "all"
+                        Surface(
+                            shape = CircleShape,
+                            color = if (allSel) p.crimsonSoft else p.cardBg,
+                            border = BorderStroke(1.dp, if (allSel) p.crimsonPrimary else p.cardStroke),
+                            modifier = Modifier.clickable { activeFilterProviderId = "all" }
+                        ) {
+                            Text("All", fontSize = 12.sp, fontWeight = if (allSel) FontWeight.Bold else FontWeight.Medium, color = if (allSel) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                        }
+                        configuredActiveProviders.forEach { prov ->
+                            val sel = activeFilterProviderId == prov.id
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) p.crimsonSoft else p.cardBg,
+                                border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.clickable { activeFilterProviderId = prov.id }
+                            ) {
+                                Text(prov.name, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
+
+                // Quick Active Provider Models Card OR clean empty state
+                if (configuredActiveProviders.isEmpty()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("No providers added yet", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = p.textPrimary)
+                            Text(
+                                "Search & add any AI provider (or custom OpenAI/Anthropic endpoint) and enter your API key to load live models.",
+                                fontSize = 12.5.sp,
+                                color = p.textMuted,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = p.crimsonPrimary,
+                                modifier = Modifier.clickable {
+                                    onDismiss()
+                                    onOpenProvidersSettings()
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Add Provider & API Key", color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                } else {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -256,10 +333,11 @@ fun SelectModelSheet(
                         }
                     }
                 }
+                }
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Quick models from active providers. Tap More models to pick any provider & model.",
+                    text = "Only models from providers you added are shown here. Tap More models to browse or search.",
                     fontSize = 12.5.sp,
                     color = p.textMuted,
                     modifier = Modifier.padding(horizontal = 6.dp)

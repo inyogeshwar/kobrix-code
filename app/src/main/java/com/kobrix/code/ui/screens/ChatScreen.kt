@@ -93,9 +93,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -122,9 +124,11 @@ import com.kobrix.code.core.model.TokenUsage
 import com.kobrix.code.core.model.ToolExecutionItem
 import com.kobrix.code.core.model.ToolStatus
 import com.kobrix.code.engine.workspace.WorkspaceCommand
+import com.kobrix.code.ui.components.InlineMediaCard
 import com.kobrix.code.ui.components.KobrixEmblem
 import com.kobrix.code.ui.components.KobrixMascot
 import com.kobrix.code.ui.components.MarkdownText
+import com.kobrix.code.ui.components.resolveInlineMediaFiles
 import com.kobrix.code.ui.theme.KobrixAuraBackground
 import com.kobrix.code.ui.theme.LocalKobrixPalette
 import kotlinx.coroutines.launch
@@ -140,6 +144,7 @@ fun ChatScreen(
     subagents: List<SubagentState> = emptyList(),
     activeModelDisplayName: String,
     activeModelId: String,
+    workspaceRootPath: String = "",
     agentMode: AgentMode,
     reasoningEffort: ReasoningEffort,
     showMascot: Boolean = true,
@@ -163,8 +168,10 @@ fun ChatScreen(
 ) {
     val p = LocalKobrixPalette.current
     var input by remember { mutableStateOf("") }
+    var composerFocused by remember { mutableStateOf(false) }
     var showPlusTools by remember { mutableStateOf(false) }
     var showStopConfirm by remember { mutableStateOf(false) }
+    val showComposerControls = composerFocused || input.isNotBlank() || isBusy
     var inspectedTool by remember { mutableStateOf<ToolExecutionItem?>(null) }
     var inspectedSubagent by remember { mutableStateOf<SubagentState?>(null) }
     val listState = rememberLazyListState()
@@ -374,10 +381,19 @@ fun ChatScreen(
                     ) {
                         items(messages, key = { it.id }) { msg ->
                             if (msg.role == MessageRole.USER) {
-                                UserPillBubble(msg.text)
+                                val userMedia = remember(msg.text, workspaceRootPath) {
+                                    resolveInlineMediaFiles(workspaceRootPath, msg.text)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    UserPillBubble(msg.text)
+                                    userMedia.forEach { file ->
+                                        InlineMediaCard(file = file, modifier = Modifier.padding(start = 36.dp))
+                                    }
+                                }
                             } else {
                                 AssistantTimelineTurn(
                                     msg = msg,
+                                    workspaceRootPath = workspaceRootPath,
                                     onInspectTool = { inspectedTool = it },
                                     onRevertDiff = onRevertDiff,
                                     onOpenPreview = onOpenPreview
@@ -415,21 +431,57 @@ fun ChatScreen(
                     }
                 }
 
-                // Mascot sitting cleanly above right edge of composer
+                // Running Mascot patrolling smoothly across the composer top edge (when busy)
                 if (showMascot) {
-                    Box(
+                    val patrolTransition = rememberInfiniteTransition(label = "mascotPatrol")
+                    val patrolX by patrolTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 4200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "patrolX"
+                    )
+                    val hopY by patrolTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = -6f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 360, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "hopY"
+                    )
+                    var lastPatrolX by remember { mutableStateOf(0f) }
+                    val facingLeft = isBusy && patrolX < lastPatrolX
+                    LaunchedEffect(patrolX) { lastPatrolX = patrolX }
+
+                    androidx.compose.foundation.layout.BoxWithConstraints(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 20.dp)
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
                             .offset(y = 14.dp)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(p.crimsonSoft.copy(alpha = 0.72f), Color.Transparent)
-                                ),
-                                CircleShape
-                            )
                     ) {
-                        KobrixMascot(state = mascotState, size = 72.dp)
+                        val mascotDp = 70.dp
+                        val travel = (maxWidth - mascotDp).coerceAtLeast(0.dp)
+                        val xPos = if (isBusy) travel * (1f - patrolX) else travel
+                        val yBounce = if (isBusy) hopY else 0f
+                        Box(
+                            modifier = Modifier
+                                .offset(x = xPos, y = yBounce.dp)
+                                .graphicsLayer {
+                                    scaleX = if (facingLeft) -1f else 1f
+                                }
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(p.crimsonSoft.copy(alpha = 0.72f), Color.Transparent)
+                                    ),
+                                    CircleShape
+                                )
+                        ) {
+                            KobrixMascot(state = mascotState, size = mascotDp)
+                        }
                     }
                 }
             }
@@ -500,7 +552,9 @@ fun ChatScreen(
                             maxLines = 5,
                             textStyle = TextStyle(color = p.textPrimary, fontSize = 15.5.sp, lineHeight = 22.sp),
                             cursorBrush = SolidColor(p.crimsonPrimary),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { composerFocused = it.isFocused }
                         )
                     }
 
@@ -564,54 +618,67 @@ fun ChatScreen(
                             }
                         }
 
-                        // Model + Effort Pill
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .clickable(onClick = onOpenModelSheet),
-                            shape = CircleShape,
-                            color = p.cardElevated,
-                            border = BorderStroke(1.dp, p.cardStroke)
+                        // Model + Effort + Mode pills appear cleanly ONLY when focused, typing, or busy
+                        AnimatedVisibility(
+                            visible = showComposerControls,
+                            modifier = Modifier.weight(1f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = "$activeModelDisplayName · ${reasoningEffort.label}",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = p.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .clickable(onClick = onOpenModelSheet),
+                                    shape = CircleShape,
+                                    color = p.cardElevated,
+                                    border = BorderStroke(1.dp, p.cardStroke)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${activeModelDisplayName.ifBlank { "Select model" }} · ${reasoningEffort.label}",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = p.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    modifier = Modifier.clickable(onClick = onCycleMode),
+                                    shape = CircleShape,
+                                    color = p.cardElevated,
+                                    border = BorderStroke(1.dp, p.cardStroke)
+                                ) {
+                                    Text(
+                                        text = agentMode.label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = p.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                    )
+                                }
                             }
                         }
 
-                        // Mode Pill
-                        Surface(
-                            modifier = Modifier.clickable(onClick = onCycleMode),
-                            shape = CircleShape,
-                            color = p.cardElevated,
-                            border = BorderStroke(1.dp, p.cardStroke)
-                        ) {
-                            Text(
-                                text = agentMode.label,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = p.textPrimary,
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
-                            )
+                        if (!showComposerControls) {
+                            Spacer(Modifier.weight(1f))
                         }
 
-                        Spacer(Modifier.weight(1f))
-
-                        // Send / Stop Button
+                        // Send / Stop Button with tactile spring feedback
                         val canSend = input.isNotBlank()
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         Surface(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .clickable {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                     if (isBusy) {
                                         showStopConfirm = true
                                     } else if (canSend) {
@@ -626,6 +693,7 @@ fun ChatScreen(
                                 canSend -> p.crimsonPrimary
                                 else -> p.cardElevated
                             },
+                            shadowElevation = if (canSend || isBusy) 4.dp else 0.dp,
                             border = if (isBusy) BorderStroke(1.5.dp, p.textPrimary) else null
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -909,6 +977,7 @@ private fun UserPillBubble(text: String) {
 @Composable
 private fun AssistantTimelineTurn(
     msg: ChatMessageUi,
+    workspaceRootPath: String = "",
     onInspectTool: (ToolExecutionItem) -> Unit,
     onRevertDiff: (String, String) -> Unit,
     onOpenPreview: (String) -> Unit
@@ -937,6 +1006,19 @@ private fun AssistantTimelineTurn(
                 "browser" -> BrowserTimelineCard(te = te, onWatchLive = { onOpenPreview("") })
                 else -> GeneralToolTimelineCard(te, onRevertDiff, onOpenPreview)
             }
+        }
+
+        // Inline image/video preview right inside chat (no external app needed!)
+        val mediaFiles = remember(msg.text, msg.toolExecutions, workspaceRootPath) {
+            val toolPaths = msg.toolExecutions.mapNotNull { it.diff?.filePath }
+            resolveInlineMediaFiles(
+                workspaceRootPath = workspaceRootPath,
+                text = msg.text + "\n" + msg.toolExecutions.joinToString("\n") { it.outputPreview },
+                extraPaths = toolPaths
+            )
+        }
+        mediaFiles.forEach { mf ->
+            InlineMediaCard(file = mf)
         }
 
         // Assistant Final Markdown Answer (Editorial Serif body)
@@ -1848,9 +1930,10 @@ private fun QuickCommandsRibbon(
         add("/undo" to "/undo")
         add("/redo" to "/redo")
         add("/compact" to "/compact")
+        add("/init" to "/init")
         add("/review" to "Review active project files and spot bugs or improvements.")
         add("/test" to "Run project tests and fix any failing cases.")
-        add("/apkmod" to "Inspect the target APK and inspect its smali/manifest cleanly.")
+        add("/android" to "Inspect the Android project structure, manifest, and Gradle build.")
         add("/godot3d" to "Build a complete 3D Godot 4 mobile game project and verify scripts.")
         customCommands.forEach { cmd ->
             val label = if (cmd.slashName.startsWith("/")) cmd.slashName else "/${cmd.slashName}"

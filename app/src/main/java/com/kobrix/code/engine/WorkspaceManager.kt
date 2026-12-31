@@ -13,18 +13,28 @@ class WorkspaceManager(private val context: Context) {
     var activeWorkspaceName: String = "starter-app"
         private set
 
+    private var activeExternalRoot: File? = null
+
     init {
         ensureStarterWorkspace()
     }
 
-    fun activeDir(): File = File(workspacesRoot, activeWorkspaceName).apply { mkdirs() }
+    fun isUsingExternalFolder(): Boolean = activeExternalRoot != null
+
+    fun activeDir(): File = activeExternalRoot ?: File(workspacesRoot, activeWorkspaceName).apply { mkdirs() }
 
     fun listWorkspaces(): List<String> =
         workspacesRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }?.sorted() ?: listOf("starter-app")
 
-    fun switchWorkspace(name: String) {
+    fun switchWorkspace(name: String, externalPath: String? = null) {
         val clean = name.replace(Regex("[^a-zA-Z0-9._-]"), "-").ifBlank { "starter-app" }
         activeWorkspaceName = clean
+        val extCandidate = externalPath?.trim()?.takeIf { it.startsWith("/") }?.let { File(it) }
+        activeExternalRoot = if (extCandidate != null && extCandidate.exists() && extCandidate.isDirectory) {
+            extCandidate.canonicalFile
+        } else {
+            null
+        }
         activeDir()
     }
 

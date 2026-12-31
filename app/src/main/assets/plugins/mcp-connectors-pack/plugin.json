@@ -1,6 +1,0 @@
-{
-  "name": "mcp-connectors-pack",
-  "displayName": "MCP Connectors Kit",
-  "version": "1.0.0",
-  "description": "Remote Streamable HTTP MCP connectors (Context7 Docs, DeepWiki Repo Q&A, Exa Search, Cloudflare Docs) and multi-tool MCP orchestration playbook."
-}

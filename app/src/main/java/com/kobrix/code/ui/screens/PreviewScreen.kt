@@ -490,10 +490,22 @@ fun WebPreviewOverlay(
                             onOpenHistory = { activePanel = ChromeSheetPanel.HISTORY }
                         )
                     } else {
+                        val bgInt = if (isIncognito || p.isDark) 0xFF1F2024.toInt() else 0xFFFFFFFF.toInt()
                         androidx.compose.runtime.key(activeTabId) {
                             AndroidView(
-                                modifier = Modifier.fillMaxSize(),
-                                factory = { browserController.getOrCreateWebView(activeTabId) }
+                                modifier = Modifier.fillMaxSize().background(chromeBg),
+                                factory = {
+                                    browserController.getOrCreateWebView(activeTabId).also { wv ->
+                                        (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                                        wv.setBackgroundColor(bgInt)
+                                    }
+                                },
+                                update = { wv ->
+                                    wv.setBackgroundColor(bgInt)
+                                },
+                                onRelease = { wv ->
+                                    (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+                                }
                             )
                         }
                     }

@@ -62,7 +62,7 @@ fun KobrixEmblem(
 
         if (withRing) {
             drawCircle(
-                color = Color.White,
+                color = if (p.isDark) p.cardElevated else Color.White,
                 radius = w * 0.48f
             )
             if (ringSweepProgress != null) {
@@ -106,7 +106,7 @@ fun KobrixEmblem(
         }
         drawPath(
             path = framePath,
-            color = if (withRing || !p.isDark) Color(0xFF151518) else Color(0xFFF4F4F6)
+            color = if (p.isDark) Color(0xFFF4F4F6) else Color(0xFF151518)
         )
 
         // Crimson </> code chevrons inside
@@ -196,7 +196,7 @@ fun KobrixSplashScreen(onFinished: () -> Unit) {
                     .size(216.dp)
                     .scale(logoScale),
                 shape = CircleShape,
-                color = Color.White,
+                color = if (p.isDark) p.cardBg else Color.White,
                 shadowElevation = 14.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -222,7 +222,7 @@ fun KobrixSplashScreen(onFinished: () -> Unit) {
                             fontSize = 23.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 3.sp,
-                            color = Color(0xFF161619)
+                            color = p.textPrimary
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -258,7 +258,7 @@ fun KobrixSplashScreen(onFinished: () -> Unit) {
                 text = "AI coding agent, right on your phone",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF5A5A66),
+                color = p.textSecondary,
                 modifier = Modifier.alpha(textAlpha)
             )
 

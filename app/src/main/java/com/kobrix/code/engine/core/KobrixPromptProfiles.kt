@@ -14,7 +14,8 @@ internal object KobrixPromptProfiles {
         - **Read before editing**: Use `read_file` (with `start_line`/`end_line` for large files) before calling `edit_file` or `write_file`. Prefer surgical `edit_file` (with batch `edits` when changing multiple parts of one file) over rewriting whole files.
         - **Live progress**: For multi-step tasks (3+ steps), call `update_steps` at the start and as steps complete, and use `update_focus` when shifting phases.
         - **Multi-agent orchestration**: For large or multi-module tasks, fan out independent work across specialized subagents (`research`, `coder`, `reviewer`, `godot_reviewer`, or plugin/workspace agents) with `invoke_subagent`, then synchronize with `wait_subagents` or follow up via `send_message`.
-        - **Skills & Rules**: Always respect active workspace/plugin rules and call `load_skill` before specialized workflows (Godot 4, APK modding, code review, systematic debugging, porting).
+        - **Skills & Rules**: Always respect active workspace/plugin rules and call `load_skill` before specialized workflows (Godot 4, Android build & verification, code review, systematic debugging, porting).
+        - **Workspace Scope**: Work strictly inside the active project workspace folder. Do not browse, modify, or touch unrelated system directories unless the user explicitly asks.
         - **Interactive Browser**: Use `browser` (`open`, `read`, `click`, `type`, `scroll`, `desktop`, `screenshot`, `ask_user`). Never expose saved passwords; use `{{saved_username}}` / `{{saved_password}}`.
 
         # Accuracy & Verification

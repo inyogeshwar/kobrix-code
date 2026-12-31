@@ -143,48 +143,7 @@ class ProviderCatalogRepository(private val context: Context) {
         if (!raw.isNullOrBlank()) {
             runCatching { return json.decodeFromString<List<ConfiguredProviderEntry>>(raw) }
         }
-        return listOf(
-            ConfiguredProviderEntry(
-                id = "openrouter",
-                name = "OpenRouter",
-                baseUrl = "https://openrouter.ai/api/v1",
-                kind = "openai",
-                isCustom = false,
-                enabled = true
-            ),
-            ConfiguredProviderEntry(
-                id = "nvidia",
-                name = "Nvidia",
-                baseUrl = "https://integrate.api.nvidia.com/v1",
-                kind = "openai",
-                isCustom = false,
-                enabled = false
-            ),
-            ConfiguredProviderEntry(
-                id = "openai",
-                name = "OpenAI",
-                baseUrl = "https://api.openai.com/v1",
-                kind = "openai",
-                isCustom = false,
-                enabled = false
-            ),
-            ConfiguredProviderEntry(
-                id = "anthropic",
-                name = "Anthropic",
-                baseUrl = "https://api.anthropic.com/v1",
-                kind = "anthropic",
-                isCustom = false,
-                enabled = false
-            ),
-            ConfiguredProviderEntry(
-                id = "deepseek",
-                name = "DeepSeek",
-                baseUrl = "https://api.deepseek.com/v1",
-                kind = "openai",
-                isCustom = false,
-                enabled = false
-            )
-        )
+        return emptyList()
     }
 
     fun saveConfiguredProviders(entries: List<ConfiguredProviderEntry>) {
@@ -206,15 +165,14 @@ class ProviderCatalogRepository(private val context: Context) {
     }
 
     fun getSelectedProviderId(): String =
-        prefs.getString("selected_provider", "openrouter") ?: "openrouter"
+        prefs.getString("selected_provider", "") ?: ""
 
     fun setSelectedProviderId(id: String) {
         prefs.edit().putString("selected_provider", id).apply()
     }
 
     fun getSelectedModelId(): String =
-        prefs.getString("selected_model", "deepseek/deepseek-chat-v3-0324:free")
-            ?: "deepseek/deepseek-chat-v3-0324:free"
+        prefs.getString("selected_model", "") ?: ""
 
     fun setSelectedModelId(id: String) {
         prefs.edit().putString("selected_model", id).apply()

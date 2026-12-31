@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "name": "Kobrix Skill Store",
+  "skills": [
+    {
+      "id": "android-build",
+      "name": "android-build",
+      "category": "Mobile",
+      "description": "Build, inspect, profile, sign, and verify Android Kotlin/Compose apps and Gradle builds.",
+      "file": "skills-store/android-build/SKILL.md"
+    },
+    {
+      "id": "godot-mobile",
+      "name": "godot-mobile",
+      "category": "Game Dev",
+      "description": "Godot 4.x GDScript 2.0 architecture, mobile performance, scenes, UI, and headless validation.",
+      "file": "skills-store/godot-mobile/SKILL.md"
+    },
+    {
+      "id": "web-fullstack",
+      "name": "web-fullstack",
+      "category": "Web",
+      "description": "Modern React/Next.js, REST/SQL API design, validation, and responsive mobile-first UI.",
+      "file": "skills-store/web-fullstack/SKILL.md"
+    },
+    {
+      "id": "motion-graphics",
+      "name": "motion-graphics",
+      "category": "Media",
+      "description": "Programmatic video, animation timing, FFmpeg encoding, and inline media verification workflows.",
+      "file": "skills-store/motion-graphics/SKILL.md"
+    },
+    {
+      "id": "security-audit",
+      "name": "security-audit",
+      "category": "Security",
+      "description": "OWASP audit, auth/session hygiene, path traversal prevention, and secret-redaction checks.",
+      "file": "skills-store/security-audit/SKILL.md"
+    },
+    {
+      "id": "systematic-debugging",
+      "name": "systematic-debugging",
+      "category": "Core",
+      "description": "Root-cause debugging workflow: reproduce, inspect evidence, isolate, minimal fix, and verify.",
+      "file": "skills-store/systematic-debugging/SKILL.md"
+    },
+    {
+      "id": "code-review",
+      "name": "code-review",
+      "category": "Core",
+      "description": "Severity-ranked code review covering correctness, lifecycle safety, edge cases, and tests.",
+      "file": "skills-store/code-review/SKILL.md"
+    }
+  ]
+}

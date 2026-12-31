@@ -136,6 +136,8 @@ fun SettingsScreen(
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (name: String, desc: String, body: String) -> Unit,
+    onImportSkillFromGitHub: (url: String, onResult: (String) -> Unit) -> Unit = { _, cb -> cb("Unavailable") },
+    onFetchSkillStore: (onResult: (List<Triple<String, String, String>>) -> Unit) -> Unit = { cb -> cb(emptyList()) },
     onSaveCustomCommand: (name: String, desc: String, prompt: String) -> Unit = { _, _, _ -> },
     onTogglePlugin: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     onToggleMcp: (String) -> Unit,
@@ -203,7 +205,7 @@ fun SettingsScreen(
                         SettingsMenuRow(
                             icon = Icons.Rounded.Shield,
                             title = "Permissions & background",
-                            subtitle = "Auto-approve, theme appearance, background...",
+                            subtitle = "Auto-approve, file access, background & voice...",
                             onClick = { activeTopic = SettingsDetailTopic.PERMISSIONS }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
@@ -333,6 +335,8 @@ fun SettingsScreen(
                 onRecheckToolchains = onRecheckToolchains,
                 onCreateStarterSkills = onCreateStarterSkills,
                 onSaveCustomSkill = onSaveCustomSkill,
+                onImportSkillFromGitHub = onImportSkillFromGitHub,
+                onFetchSkillStore = onFetchSkillStore,
                 onSaveCustomCommand = onSaveCustomCommand,
                 onTogglePlugin = onTogglePlugin,
                 onOpenShell = {
@@ -439,6 +443,8 @@ private fun SettingsTopicSheetContent(
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (String, String, String) -> Unit,
+    onImportSkillFromGitHub: (String, (String) -> Unit) -> Unit,
+    onFetchSkillStore: ((List<Triple<String, String, String>>) -> Unit) -> Unit,
     onSaveCustomCommand: (String, String, String) -> Unit,
     onTogglePlugin: (String, Boolean) -> Unit,
     onOpenShell: () -> Unit,
@@ -481,28 +487,15 @@ private fun SettingsTopicSheetContent(
                 Text("Permissions & background", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Auto-approve safe permissions", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                    Text("Skip prompts for safe reads & non-destructive commands", fontSize = 12.sp, color = p.textMuted)
-                                }
-                                Switch(checked = autoApproveSafe, onCheckedChange = onToggleAutoApprove)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto-approve safe permissions", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text("Skip prompts for safe reads & non-destructive commands. Turn OFF to ask every time.", fontSize = 12.sp, color = p.textMuted)
                             }
-                            HorizontalDivider(color = p.dividerHairline)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Dark Studio Theme", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                    Text("Switch between Rose Light and Dark OLED", fontSize = 12.sp, color = p.textMuted)
-                                }
-                                Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
-                            }
+                            Switch(checked = autoApproveSafe, onCheckedChange = onToggleAutoApprove)
                         }
                     }
 
@@ -567,12 +560,22 @@ private fun SettingsTopicSheetContent(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-                                    context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    val i = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                    } else {
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    }
+                                    runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                        .onFailure {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Open app settings", color = p.crimsonPrimary, fontSize = 13.sp)
+                                Text(if (storageAllowed) "Manage file access & app settings" else "Grant All Files Access", color = p.crimsonPrimary, fontSize = 13.sp)
                             }
                             HorizontalDivider(color = p.dividerHairline)
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -785,40 +788,44 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.CLI_AGENT -> {
-                Text("Kobrix Native CLI Engine", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExecutionTarget.entries.forEach { t ->
-                            val selected = executionTarget == t
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().clickable { onSelectExecutionTarget(t) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) p.crimsonSoft else p.cardElevated,
-                                border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke)
-                            ) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(t.label, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                        Text(
-                                            when (t) {
-                                                ExecutionTarget.LOCAL_SANDBOX -> "Runs directly in phone workspace with instant tools & WebView"
-                                                ExecutionTarget.PROOT_CLI -> "Uses native Ubuntu PRoot /usr/local/bin/kobrix & ARM64 toolchains"
-                                                ExecutionTarget.REMOTE_SSH -> "Executes commands & edits on connected remote Linux/VPS"
-                                            },
-                                            fontSize = 11.5.sp,
-                                            color = p.textMuted
-                                        )
+                Text("Kobrix Execution Engine", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExecutionTarget.entries.forEach { t ->
+                                val selected = executionTarget == t
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().clickable { onSelectExecutionTarget(t) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) p.crimsonSoft else p.cardElevated,
+                                    border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke)
+                                ) {
+                                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(t.label, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                            Text(
+                                                when (t) {
+                                                    ExecutionTarget.LOCAL_SANDBOX -> "Fast default: runs directly inside your phone's active project folder (no heavy setup required)."
+                                                    ExecutionTarget.PROOT_CLI -> "Full Linux mode: runs commands inside Ubuntu PRoot with apt, Node, Python, and Gradle."
+                                                    ExecutionTarget.REMOTE_SSH -> "Connect your own VPS/PC in Settings → Remote servers (SSH) to run remotely."
+                                                },
+                                                fontSize = 11.5.sp,
+                                                color = p.textMuted
+                                            )
+                                        }
+                                        if (selected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.crimsonPrimary)
                                     }
-                                    if (selected) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = p.crimsonPrimary)
                                 }
                             }
                         }
                     }
+                    toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
+                        ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                    }
                 }
-                toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
-                    ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
-                }
-                SshRemoteCard(sshProfile, sshConnected, sshStatus, onConnectSsh, onDisconnectSsh)
             }
 
             SettingsDetailTopic.LINUX_TOOLS -> {
@@ -836,92 +843,116 @@ private fun SettingsTopicSheetContent(
                         }
                     }
                 }
-                toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
-                    ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
-                }
-                Button(
-                    onClick = onOpenShell,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = p.darkTerminalBg)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.Terminal, contentDescription = null, tint = Color.White)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Open Interactive Phone Shell", color = Color.White)
+                    Surface(shape = RoundedCornerShape(16.dp), color = p.crimsonSoft.copy(alpha = 0.55f), border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.25f))) {
+                        Text(
+                            text = "Bootstrap Slim (158 MB) = fast standalone ARM64 runtime (bash, node, pnpm, python, git, glibc).\nUbuntu PRoot = full Ubuntu container (apt, Craft Anything, REA, Gradle). Install whichever you need.",
+                            fontSize = 11.8.sp,
+                            lineHeight = 16.5.sp,
+                            color = p.textPrimary,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                    toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
+                        ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                    }
+                    Button(
+                        onClick = onOpenShell,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.darkTerminalBg)
+                    ) {
+                        Icon(Icons.Rounded.Terminal, contentDescription = null, tint = Color.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Open Interactive Phone Shell", color = Color.White)
+                    }
                 }
             }
 
             SettingsDetailTopic.APP_GAME_BUILD -> {
                 Text("App & game building", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                toolchains.filter { it.id == "apk-buildkit" }.forEach { tc ->
-                    ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
-                }
-                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("On-Device APK & Godot 4 Support", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                        Text(
-                            "Install Ubuntu PRoot + Android Build Kit above, or load Godot 4 / APK modding skills into the active workspace.",
-                            fontSize = 13.sp,
-                            color = p.textSecondary
-                        )
-                        Button(
-                            onClick = onCreateStarterSkills,
-                            colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                        ) {
-                            Text("Load Starter Dev & Mod Skills", color = Color.White)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    toolchains.filter { it.id == "apk-buildkit" }.forEach { tc ->
+                        ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                    }
+                    Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("On-Device Android & Godot 4 Support", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                            Text(
+                                "Install Ubuntu PRoot + Android Build Kit above to compile, test, and profile Android apps and Godot 4 mobile games directly on your phone.",
+                                fontSize = 13.sp,
+                                color = p.textSecondary
+                            )
+                            Button(
+                                onClick = onCreateStarterSkills,
+                                colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                            ) {
+                                Text("Load Starter Android & Godot Skills", color = Color.White)
+                            }
                         }
                     }
                 }
             }
 
             SettingsDetailTopic.REVERSE_ENGINEERING -> {
-                Text("Reverse engineering", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                toolchains.filter { it.id != "ubuntu-proot" }.forEach { tc ->
-                    Surface(shape = RoundedCornerShape(22.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = tc.name.uppercase(),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp,
-                                    color = p.crimsonPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Switch(
-                                    checked = tc.installed,
-                                    onCheckedChange = { if (!tc.installed && !tc.installing) onInstallToolchain(tc.id) }
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = if (tc.installed) p.emeraldSoft else p.crimsonSoft
-                            ) {
-                                Text(
-                                    text = if (tc.installed) "Ready" else if (tc.installing) "Installing…" else "Not installed",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (tc.installed) p.emeraldBadge else p.crimsonPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                            Text(tc.subtitle, fontSize = 12.5.sp, color = p.textSecondary)
-                            Text(tc.statusMessage, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
-                            if (tc.installing && tc.totalSteps > 0) {
-                                LinearProgressIndicator(
-                                    progress = { (tc.currentStep.toFloat() / tc.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = p.crimsonPrimary
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(
-                                    onClick = { onInstallToolchain(tc.id) },
-                                    enabled = !tc.installing,
-                                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                                ) {
-                                    Text(if (tc.installed) "Update" else "Install", color = Color.White, fontSize = 12.5.sp)
+                Text("Code analysis & reverse engineering", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    toolchains.filter { it.id == "craft-anything" || it.id == "rea-agents" }.forEach { tc ->
+                        Surface(shape = RoundedCornerShape(22.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = tc.name.uppercase(),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp,
+                                        color = p.crimsonPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Switch(
+                                        checked = tc.installed,
+                                        onCheckedChange = { if (!tc.installed && !tc.installing) onInstallToolchain(tc.id) }
+                                    )
                                 }
-                                OutlinedButton(onClick = onRecheckToolchains) {
-                                    Text("Re-check", color = p.crimsonPrimary, fontSize = 12.5.sp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (tc.installed) p.emeraldSoft else p.crimsonSoft
+                                ) {
+                                    Text(
+                                        text = if (tc.installed) "Ready" else if (tc.installing) "Installing…" else "Not installed",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (tc.installed) p.emeraldBadge else p.crimsonPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(tc.subtitle, fontSize = 12.5.sp, color = p.textSecondary)
+                                Text(tc.statusMessage, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
+                                if (tc.installing && tc.totalSteps > 0) {
+                                    LinearProgressIndicator(
+                                        progress = { (tc.currentStep.toFloat() / tc.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = p.crimsonPrimary
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(
+                                        onClick = { onInstallToolchain(tc.id) },
+                                        enabled = !tc.installing,
+                                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                                    ) {
+                                        Text(if (tc.installed) "Update" else "Install", color = Color.White, fontSize = 12.5.sp)
+                                    }
+                                    OutlinedButton(onClick = onRecheckToolchains) {
+                                        Text("Re-check", color = p.crimsonPrimary, fontSize = 12.5.sp)
+                                    }
                                 }
                             }
                         }
@@ -1096,15 +1127,43 @@ private fun SettingsTopicSheetContent(
 
             SettingsDetailTopic.ABOUT -> {
                 Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kobrix Code · v1.4.0", fontWeight = FontWeight.Bold, color = p.textPrimary)
-                        Text("AI coding agent and game creator that runs on your phone.", fontSize = 12.5.sp, color = p.textSecondary)
-                        Text("Workspace ($activeWorkspace): $activeWorkspacePath", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
+                Surface(shape = RoundedCornerShape(24.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            com.kobrix.code.ui.components.KobrixEmblem(size = 46.dp, withRing = true)
+                            Column {
+                                Text("Kobrix Code", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.textPrimary)
+                                Text(
+                                    "Version ${com.kobrix.code.BuildConfig.VERSION_NAME} (build ${com.kobrix.code.BuildConfig.VERSION_CODE})",
+                                    fontSize = 12.5.sp,
+                                    color = p.crimsonPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        Text("Autonomous AI coding agent and mobile development workspace running directly on your phone.", fontSize = 12.8.sp, color = p.textSecondary)
                         HorizontalDivider(color = p.dividerHairline)
-                        Text("Execution target: ${executionTarget.label}", fontSize = 13.sp, color = p.textSecondary)
-                        Text("Kobrix CLI: Native Phone + Ubuntu 24.04 PRoot", fontSize = 12.sp, color = p.textMuted)
-                        Text("SSH Remote: $sshStatus", fontSize = 12.sp, color = p.textMuted)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Active workspace", fontSize = 12.5.sp, color = p.textMuted)
+                            Text(activeWorkspace, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Execution mode", fontSize = 12.5.sp, color = p.textMuted)
+                            Text(executionTarget.label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("SSH status", fontSize = 12.5.sp, color = p.textMuted)
+                            Text(if (sshConnected) "Connected" else "Offline", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (sshConnected) p.emeraldBadge else p.textSecondary)
+                        }
+                        Surface(shape = RoundedCornerShape(12.dp), color = p.cardElevated, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                activeWorkspacePath,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                color = p.textMuted,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
                         if (sshConnected) {
                             OutlinedButton(
                                 onClick = { onDisconnectSsh() },
@@ -1147,27 +1206,124 @@ private fun SettingsTopicSheetContent(
     }
 
     if (showAddSkill) {
+        var skillTab by remember { mutableStateOf("store") }
         var name by remember { mutableStateOf("") }
         var desc by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
+        var githubUrl by remember { mutableStateOf("") }
+        var importMsg by remember { mutableStateOf("") }
+        var storeItems by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
+        var storeLoading by remember { mutableStateOf(false) }
+
+        androidx.compose.runtime.LaunchedEffect(skillTab) {
+            if (skillTab == "store" && storeItems.isEmpty() && !storeLoading) {
+                storeLoading = true
+                onFetchSkillStore { items ->
+                    storeItems = items
+                    storeLoading = false
+                }
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { showAddSkill = false },
             containerColor = p.cardBg,
-            title = { Text("Create Workspace Skill", fontWeight = FontWeight.Bold) },
+            title = { Text("Add Workspace Skill", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Skill name (e.g. rust-audit)") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Short description") }, singleLine = true)
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Instructions (Markdown)") }, minLines = 3, maxLines = 6)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("store" to "Store", "manual" to "Create", "github" to "GitHub").forEach { (k, label) ->
+                            val sel = skillTab == k
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.weight(1f).clickable { skillTab = k }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(label, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) p.crimsonPrimary else p.textPrimary)
+                                }
+                            }
+                        }
+                    }
+                    when (skillTab) {
+                        "store" -> {
+                            if (storeLoading) {
+                                Text("Loading Kobrix Skill Store…", fontSize = 12.5.sp, color = p.textMuted)
+                            } else if (storeItems.isEmpty()) {
+                                Text("No remote skills loaded yet. Check your connection or use GitHub tab.", fontSize = 12.sp, color = p.textMuted)
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    storeItems.forEach { (sName, sDesc, rawUrl) ->
+                                        Surface(shape = RoundedCornerShape(14.dp), color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {
+                                            Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(sName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.textPrimary)
+                                                    Text(sDesc, fontSize = 11.sp, color = p.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                TextButton(onClick = {
+                                                    importMsg = "Installing $sName…"
+                                                    onImportSkillFromGitHub(rawUrl) { msg ->
+                                                        importMsg = msg
+                                                    }
+                                                }) {
+                                                    Text("Install", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (importMsg.isNotBlank()) {
+                                Text(importMsg, fontSize = 11.5.sp, color = if (importMsg.startsWith("✓")) p.emeraldBadge else p.crimsonPrimary)
+                            }
+                        }
+                        "manual" -> {
+                            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Skill name (e.g. rust-audit)") }, singleLine = true)
+                            OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Short description") }, singleLine = true)
+                            OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Instructions (Markdown)") }, minLines = 3, maxLines = 6)
+                        }
+                        else -> {
+                            Text(
+                                "Paste any GitHub repo (owner/repo) or SKILL.md URL to import its instructions into .kobrix/skills/.",
+                                fontSize = 12.sp,
+                                color = p.textMuted
+                            )
+                            OutlinedTextField(
+                                value = githubUrl,
+                                onValueChange = { githubUrl = it },
+                                label = { Text("GitHub URL or owner/repo") },
+                                placeholder = { Text("https://github.com/owner/repo") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (importMsg.isNotBlank()) {
+                                Text(importMsg, fontSize = 11.5.sp, color = if (importMsg.startsWith("✓")) p.emeraldBadge else p.crimsonPrimary)
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (name.isNotBlank() && body.isNotBlank()) onSaveCustomSkill(name, desc, body)
-                    showAddSkill = false
-                }) { Text("Create", color = p.crimsonPrimary) }
+                when (skillTab) {
+                    "manual" -> TextButton(onClick = {
+                        if (name.isNotBlank() && body.isNotBlank()) onSaveCustomSkill(name, desc, body)
+                        showAddSkill = false
+                    }) { Text("Create", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                    "github" -> TextButton(onClick = {
+                        importMsg = "Importing…"
+                        onImportSkillFromGitHub(githubUrl) { msg ->
+                            importMsg = msg
+                            if (msg.startsWith("✓")) showAddSkill = false
+                        }
+                    }) { Text("Import", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                    else -> TextButton(onClick = { showAddSkill = false }) { Text("Done", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                }
             },
-            dismissButton = { TextButton(onClick = { showAddSkill = false }) { Text("Cancel") } }
+            dismissButton = { if (skillTab != "store") TextButton(onClick = { showAddSkill = false }) { Text("Cancel") } }
         )
     }
 
@@ -1281,6 +1437,7 @@ private fun SettingsTopicSheetContent(
                                     Triple("node24", "node@24 LTS", "Node 24 ARM64 + npm") to { onInstallLinuxPackage("popular", "node24") },
                                     Triple("gh-git", "Git & GitHub CLI", "Version control & gh CLI") to { onInstallLinuxPackage("popular", "gh-git") },
                                     Triple("ffmpeg", "FFmpeg", "Audio & video converter") to { onInstallLinuxPackage("popular", "ffmpeg") },
+                                    Triple("motion-graphics", "Motion Graphics Kit", "FFmpeg + Node + Python video pipeline") to { onInstallLinuxPackage("popular", "motion-graphics") },
                                     Triple("imagemagick", "ImageMagick", "Resize, crop & convert images") to { onInstallLinuxPackage("popular", "imagemagick") }
                                 ).forEach { (info, act) ->
                                     Surface(shape = RoundedCornerShape(14.dp), color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {

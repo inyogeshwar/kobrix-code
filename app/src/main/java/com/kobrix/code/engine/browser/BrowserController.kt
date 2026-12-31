@@ -219,13 +219,18 @@ class BrowserController(
     @SuppressLint("SetJavaScriptEnabled")
     fun getOrCreateWebView(tabId: String = _activeTabId.value): WebView {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Must obtain WebView on main thread" }
+        val isDark = repo.isDarkTheme()
+        val surfaceBg = if (isDark) android.graphics.Color.parseColor("#1F2024") else android.graphics.Color.WHITE
         webViewsByTab[tabId]?.let { existing ->
-            (existing.parent as? ViewGroup)?.removeView(existing)
+            existing.setBackgroundColor(surfaceBg)
             return existing
         }
 
         val isIncognito = _tabs.value.firstOrNull { it.id == tabId }?.isIncognito == true
         return WebView(context.applicationContext).apply {
+            setBackgroundColor(surfaceBg)
+            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+            isVerticalScrollBarEnabled = false
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = !isIncognito
             settings.allowFileAccess = true
@@ -234,6 +239,11 @@ class BrowserController(
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
+                settings.forceDark = if (isDark) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
+            }
             applyUserAgent(this, _isDesktopMode.value)
 
             setFindListener { activeMatchOrdinal, numberOfMatches, _ ->

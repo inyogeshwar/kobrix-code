@@ -228,11 +228,11 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         if (loadedSessions.isEmpty()) {
             val starter = ChatSessionSummary(
                 id = UUID.randomUUID().toString(),
-                title = "Greeting",
+                title = "New chat",
                 workspaceName = workspace.activeWorkspaceName,
                 folderPath = workspace.activeDir().absolutePath,
-                engineLabel = _selectedProviderId.value,
-                modelId = _selectedModelId.value,
+                engineLabel = _selectedProviderId.value.ifBlank { "kobrix" },
+                modelId = _selectedModelId.value.ifBlank { "select-model" },
                 isLiveCli = true
             )
             _sessions.value = listOf(starter)
@@ -251,7 +251,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                 if (list.isNotEmpty()) {
                     repo.saveSessionMessages(cur.id, list)
                     val firstUserPrompt = list.firstOrNull { it.role == MessageRole.USER }?.text?.trim().orEmpty()
-                    val resolvedTitle = if (cur.title == "Untitled session" || cur.title == "Greeting") {
+                    val resolvedTitle = if (cur.title == "Untitled session" || cur.title == "New chat") {
                         firstUserPrompt.take(36).ifBlank { cur.title }
                     } else cur.title
                     val updated = cur.copy(
@@ -427,27 +427,32 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     // ─── Sessions ────────────────────────────────────────────────────
 
     fun openSession(session: ChatSessionSummary) {
-        switchWorkspace(session.workspaceName)
+        switchWorkspace(
+            name = session.workspaceName,
+            externalPath = session.folderPath.takeIf { it.startsWith("/") }
+        )
         _activeSession.value = session
         harness.restoreSessionMessages(repo.loadSessionMessages(session.id))
         navigateTo(KobrixDestination.CHAT)
     }
 
     fun createNewSession(folderName: String, projectName: String, copyFromWorkspace: String?) {
-        val targetWorkspace = (projectName.ifBlank { folderName.substringAfterLast('/') })
+        val cleanFolder = folderName.trim()
+        val extPath = cleanFolder.takeIf { it.startsWith("/") }
+        val targetWorkspace = (projectName.ifBlank { cleanFolder.trimEnd('/').substringAfterLast('/') })
             .replace(Regex("[^a-zA-Z0-9._-]"), "-")
             .ifBlank { "session-${System.currentTimeMillis() % 10000}" }
 
         if (!copyFromWorkspace.isNullOrBlank()) {
             workspace.copyWorkspace(copyFromWorkspace, targetWorkspace)
         }
-        switchWorkspace(targetWorkspace)
+        switchWorkspace(name = targetWorkspace, externalPath = extPath)
 
         val newSession = ChatSessionSummary(
             id = UUID.randomUUID().toString(),
-            title = projectName.ifBlank { "Untitled session" },
+            title = projectName.ifBlank { cleanFolder.trimEnd('/').substringAfterLast('/').ifBlank { "New chat" } },
             workspaceName = targetWorkspace,
-            folderPath = folderName.ifBlank { workspace.activeDir().absolutePath },
+            folderPath = extPath ?: workspace.activeDir().absolutePath,
             engineLabel = _selectedProviderId.value,
             modelId = _selectedModelId.value,
             updatedAtMs = System.currentTimeMillis(),
@@ -628,16 +633,28 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                             val label = obj["display_name"]?.jsonPrimitive?.content
                                 ?: obj["name"]?.jsonPrimitive?.content
                                 ?: id
+                            val ctxWindow = obj["context_length"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: obj["context_window"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: obj["input_token_limit"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: obj["max_model_len"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: runCatching { obj["top_provider"]?.jsonObject?.get("context_length")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                ?: runCatching { obj["limit"]?.jsonObject?.get("context")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                ?: 128000
+                            val maxOut = obj["max_completion_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: obj["max_output_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: obj["output_token_limit"]?.jsonPrimitive?.content?.toIntOrNull()
+                                ?: runCatching { obj["top_provider"]?.jsonObject?.get("max_completion_tokens")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                ?: 8192
                             AiModelSpec(
                                 id = id,
                                 displayName = label,
-                                contextWindow = 128000,
-                                supportsReasoning = id.contains("reason", true) || id.contains("r1", true) || id.contains("thinking", true),
+                                contextWindow = ctxWindow.coerceAtLeast(1024),
+                                supportsReasoning = id.contains("reason", true) || id.contains("r1", true) || id.contains("thinking", true) || id.contains("o1", true) || id.contains("o3", true),
                                 inputPricePer1M = 0.0,
                                 outputPricePer1M = 0.0,
                                 cacheReadPricePer1M = 0.0,
                                 cacheWritePricePer1M = 0.0,
-                                maxOutputTokens = 8192
+                                maxOutputTokens = maxOut.coerceAtLeast(1024)
                             )
                         }
                     }
@@ -812,6 +829,101 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         refreshFiles()
     }
 
+    fun importSkillFromGitHub(inputUrl: String, onResult: (String) -> Unit) {
+        val raw = inputUrl.trim()
+        if (raw.isBlank()) {
+            onResult("Enter a GitHub URL or owner/repo")
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val candidates = buildList {
+                        when {
+                            raw.contains("raw.githubusercontent.com") -> add(raw)
+                            raw.contains("github.com/") && raw.contains("/blob/") -> {
+                                add(raw.replace("github.com/", "raw.githubusercontent.com/").replace("/blob/", "/"))
+                            }
+                            raw.contains("github.com/") -> {
+                                val slug = raw.substringAfter("github.com/").trimEnd('/').removeSuffix(".git")
+                                add("https://raw.githubusercontent.com/$slug/main/SKILL.md")
+                                add("https://raw.githubusercontent.com/$slug/master/SKILL.md")
+                                add("https://raw.githubusercontent.com/$slug/main/README.md")
+                                add("https://raw.githubusercontent.com/$slug/master/README.md")
+                            }
+                            else -> {
+                                val slug = raw.trim('/')
+                                add("https://raw.githubusercontent.com/$slug/main/SKILL.md")
+                                add("https://raw.githubusercontent.com/$slug/master/SKILL.md")
+                                add("https://raw.githubusercontent.com/$slug/main/README.md")
+                                add("https://raw.githubusercontent.com/$slug/master/README.md")
+                            }
+                        }
+                    }
+                    var downloaded = ""
+                    var usedUrl = ""
+                    for (url in candidates) {
+                        val req = Request.Builder().url(url).header("User-Agent", "KobrixCode").get().build()
+                        val body = runCatching {
+                            httpClient.newCall(req).execute().use { r ->
+                                if (r.isSuccessful) r.body?.string().orEmpty() else ""
+                            }
+                        }.getOrDefault("")
+                        if (body.isNotBlank()) {
+                            downloaded = body.take(24_000)
+                            usedUrl = url
+                            break
+                        }
+                    }
+                    if (downloaded.isBlank()) error("Could not fetch SKILL.md or README.md from GitHub")
+                    val inferredName = raw
+                        .removeSuffix(".md")
+                        .removeSuffix(".git")
+                        .trimEnd('/')
+                        .substringAfterLast('/')
+                        .ifBlank { "imported-skill" }
+                        .lowercase()
+                        .replace(Regex("[^a-z0-9_-]+"), "-")
+                    KobrixWorkspaceLoader.saveWorkspaceSkill(
+                        workspaceDir = workspace.activeDir(),
+                        rawName = inferredName,
+                        description = "Imported from $usedUrl",
+                        body = downloaded
+                    )
+                    inferredName
+                }
+            }
+            refreshWorkspaceConfig()
+            refreshFiles()
+            res.onSuccess { onResult("✓ Imported skill '$it'") }
+                .onFailure { onResult("Failed: ${it.message}") }
+        }
+    }
+
+    fun fetchSkillStoreCatalog(onResult: (List<Triple<String, String, String>>) -> Unit) {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                runCatching {
+                    val url = "https://raw.githubusercontent.com/inyogeshwar/kobrix-code/main/skills-store/index.json"
+                    val req = Request.Builder().url(url).header("User-Agent", "KobrixCode").get().build()
+                    httpClient.newCall(req).execute().use { r ->
+                        if (!r.isSuccessful) error("HTTP ${r.code}")
+                        val body = r.body?.string().orEmpty()
+                        val root = json.parseToJsonElement(body).jsonObject
+                        root["skills"]?.jsonArray?.mapNotNull { el ->
+                            val o = el.jsonObject
+                            val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                            val desc = o["description"]?.jsonPrimitive?.content.orEmpty()
+                            val file = o["file"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                            Triple(name, desc, "https://raw.githubusercontent.com/inyogeshwar/kobrix-code/main/$file")
+                        }.orEmpty()
+                    }
+                }.getOrDefault(emptyList())
+            }
+            onResult(list)
+        }
+    }
+
     fun saveCustomCommand(name: String, description: String, promptBody: String) {
         KobrixWorkspaceLoader.saveWorkspaceCommand(workspace.activeDir(), name, description, promptBody)
         refreshWorkspaceConfig()
@@ -910,6 +1022,13 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                     set -e
                     export DEBIAN_FRONTEND=noninteractive
                     apt-get update -qq && apt-get install -y -qq --no-install-recommends imagemagick
+                    echo "##DONE"
+                """.trimIndent()
+                "motion-graphics" -> """
+                    set -e
+                    export DEBIAN_FRONTEND=noninteractive
+                    apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg nodejs npm python3
+                    mkdir -p /opt/motion-graphics
                     echo "##DONE"
                 """.trimIndent()
                 "node24" -> """
@@ -1065,8 +1184,8 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         refreshFiles()
     }
 
-    fun switchWorkspace(name: String) {
-        workspace.switchWorkspace(name)
+    fun switchWorkspace(name: String, externalPath: String? = null) {
+        workspace.switchWorkspace(name, externalPath)
         _activeWorkspace.value = workspace.activeWorkspaceName
         _workspaces.value = workspace.listWorkspaces()
         _currentFolder.value = ""
@@ -1109,6 +1228,28 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closeOpenedFile() {
         _openedFilePath.value = null
+    }
+
+    fun saveOpenedFile(relativePath: String, content: String) {
+        if (_executionTarget.value == ExecutionTarget.REMOTE_SSH && ssh.isConnected()) {
+            viewModelScope.launch {
+                ssh.writeFile(relativePath, content)
+                _openedFileContent.value = content
+                refreshFiles()
+            }
+        } else {
+            workspace.writeWithCheckpoint("editor_${System.currentTimeMillis()}", relativePath, content)
+            _openedFileContent.value = content
+            refreshFiles()
+        }
+    }
+
+    fun deleteWorkspaceFile(relativePath: String) {
+        if (_executionTarget.value != ExecutionTarget.REMOTE_SSH) {
+            runCatching { workspace.deleteWithCheckpoint("del_${System.currentTimeMillis()}", relativePath) }
+            if (_openedFilePath.value == relativePath) _openedFilePath.value = null
+            refreshFiles()
+        }
     }
 
     fun navigateUpFolder() {
