@@ -364,7 +364,12 @@ class AgentHarness(
         var apiKey = initialApiKey
         val effort = repo.getReasoningEffort()
         val sysPrompt = buildSystemPrompt(mode, target, workspaceCfg, provider.kind, modelId, effort)
-        val tools = buildToolDefs(mode, workspaceCfg, isSubagent = false)
+        val lastUserText = wireHistory.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val tools = if (com.kobrix.code.engine.core.KobrixToolGate.isSmallTalk(lastUserText) && wireHistory.size <= 2) {
+            emptyList()
+        } else {
+            buildToolDefs(mode, workspaceCfg, isSubagent = false)
+        }
         val thinkStart = System.currentTimeMillis()
         val turnSnapshots = LinkedHashMap<String, FileSnapshot>()
 
@@ -1504,12 +1509,8 @@ class AgentHarness(
         }.joinToString("\n\n---\n\n")
     }
 
-    private fun truncateForContext(text: String): String {
-        if (text.length <= 7000) return text
-        val temp = File(context.cacheDir, "tool_out_${System.currentTimeMillis()}.txt")
-        temp.writeText(text)
-        return text.take(4500) + "\n\n... [truncated ${text.length} chars; full output saved to ${temp.absolutePath}]"
-    }
+    private fun truncateForContext(text: String): String =
+        com.kobrix.code.engine.core.KobrixOutputTruncator.truncate(text, "tool", workspace.activeDir())
 
     private fun updateToolStatus(msgId: String, execId: String, status: ToolStatus) {
         if (msgId.isBlank()) return

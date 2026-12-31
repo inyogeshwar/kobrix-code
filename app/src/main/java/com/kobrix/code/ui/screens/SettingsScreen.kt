@@ -503,6 +503,8 @@ private fun SettingsTopicSheetContent(
     var showQuickImportSsh by remember { mutableStateOf(false) }
     var sshSortAZ by remember { mutableStateOf(false) }
     var viewingSkill by remember { mutableStateOf<WorkspaceSkill?>(null) }
+    var deletingToolchain by remember { mutableStateOf<ToolchainItem?>(null) }
+    val tcScope = rememberCoroutineScope()
     var sshQuery by remember { mutableStateOf("") }
     var editingHost by remember { mutableStateOf<SshProfile?>(null) }
     var actionHost by remember { mutableStateOf<SshProfile?>(null) }
@@ -927,6 +929,13 @@ private fun SettingsTopicSheetContent(
                     }
                     toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
                         ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                        if (tc.installed && !tc.installing) {
+                            TextButton(onClick = { deletingToolchain = tc }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete package", tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Delete ${tc.name}", fontSize = 11.5.sp, color = p.crimsonPrimary)
+                            }
+                        }
                     }
                 }
             }
@@ -961,6 +970,13 @@ private fun SettingsTopicSheetContent(
                     }
                     toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
                         ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
+                        if (tc.installed && !tc.installing) {
+                            TextButton(onClick = { deletingToolchain = tc }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete package", tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Delete ${tc.name}", fontSize = 11.5.sp, color = p.crimsonPrimary)
+                            }
+                        }
                     }
                     Button(
                         onClick = onOpenShell,
@@ -1021,7 +1037,12 @@ private fun SettingsTopicSheetContent(
                                     )
                                     Switch(
                                         checked = tc.installed,
-                                        onCheckedChange = { if (!tc.installed && !tc.installing) onInstallToolchain(tc.id) }
+                                        onCheckedChange = { wantOn ->
+                                            if (wantOn && !tc.installed) {
+                                                // Never auto-start a large download from toggle; user explicitly taps Install
+                                            }
+                                        },
+                                        enabled = tc.installed
                                     )
                                 }
                                 Surface(
@@ -1045,7 +1066,7 @@ private fun SettingsTopicSheetContent(
                                         color = p.crimsonPrimary
                                     )
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Button(
                                         onClick = { onInstallToolchain(tc.id) },
                                         enabled = !tc.installing,
@@ -1055,6 +1076,11 @@ private fun SettingsTopicSheetContent(
                                     }
                                     OutlinedButton(onClick = onRecheckToolchains) {
                                         Text("Re-check", color = p.crimsonPrimary, fontSize = 12.5.sp)
+                                    }
+                                    if (tc.installed && !tc.installing) {
+                                        IconButton(onClick = { deletingToolchain = tc }) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Remove toolchain", tint = p.crimsonPrimary)
+                                        }
                                     }
                                 }
                             }
@@ -1823,6 +1849,52 @@ private fun SettingsTopicSheetContent(
 
             SettingsDetailTopic.NONE -> Unit
         }
+    }
+
+    deletingToolchain?.let { tc ->
+        AlertDialog(
+            onDismissRequest = { deletingToolchain = null },
+            containerColor = p.cardBg,
+            title = { Text("Delete ${tc.name}?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This removes downloaded files for ${tc.name} to free storage on your phone. You can reinstall it anytime.",
+                    fontSize = 13.sp,
+                    color = p.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val targetId = tc.id
+                    deletingToolchain = null
+                    tcScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val filesDir = context.filesDir
+                        val targets = when (targetId) {
+                            "kobrix-bootstrap" -> listOf(java.io.File(filesDir, "bootstrap"))
+                            "ubuntu-proot" -> listOf(java.io.File(filesDir, "sandbox/ubuntu-rootfs"))
+                            "craft-anything" -> listOf(
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/opt/craft-anything"),
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/root/.local/share/craft-anything")
+                            )
+                            "rea-agents" -> listOf(
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/opt/rea"),
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/usr/local/lib/node_modules/rea")
+                            )
+                            else -> emptyList()
+                        }
+                        targets.forEach { dir ->
+                            runCatching { if (dir.exists()) dir.deleteRecursively() }
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            onRecheckToolchains()
+                        }
+                    }
+                }) { Text("Delete", color = p.crimsonPrimary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingToolchain = null }) { Text("Cancel") }
+            }
+        )
     }
 
     editingMcp?.let { srv ->
