@@ -7,6 +7,11 @@ import com.kobrix.code.engine.McpClient
 import com.kobrix.code.engine.WorkspaceManager
 import com.kobrix.code.engine.backup.BackupManager
 import com.kobrix.code.engine.browser.BrowserController
+import com.kobrix.code.engine.opencode.OpenCodeEngine
+import com.kobrix.code.engine.runtime.AgentObservability
+import com.kobrix.code.engine.runtime.ErrorRecovery
+import com.kobrix.code.engine.runtime.ToolRegistry
+import com.kobrix.code.engine.sandbox.BootstrapManager
 import com.kobrix.code.engine.sandbox.PRootSandboxManager
 import com.kobrix.code.engine.ssh.SshManager
 
@@ -18,7 +23,22 @@ class KobrixApp : Application() {
     lateinit var workspaceManager: WorkspaceManager
         private set
 
+    lateinit var bootstrapManager: BootstrapManager
+        private set
+
     lateinit var sandboxManager: PRootSandboxManager
+        private set
+
+    lateinit var toolRegistry: ToolRegistry
+        private set
+
+    lateinit var errorRecovery: ErrorRecovery
+        private set
+
+    lateinit var observability: AgentObservability
+        private set
+
+    lateinit var openCodeEngine: OpenCodeEngine
         private set
 
     lateinit var sshManager: SshManager
@@ -41,7 +61,21 @@ class KobrixApp : Application() {
         instance = this
         catalogRepo = ProviderCatalogRepository(this)
         workspaceManager = WorkspaceManager(this)
+        bootstrapManager = BootstrapManager(this)
         sandboxManager = PRootSandboxManager(this)
+        toolRegistry = ToolRegistry.createDefault(
+            shellAvailable = { bootstrapManager.isReady() || sandboxManager.isUbuntuReady() || true },
+            browserAvailable = { true },
+            mcpAvailable = { catalogRepo.loadMcpServers().any { it.enabled } }
+        )
+        errorRecovery = ErrorRecovery()
+        observability = AgentObservability()
+        openCodeEngine = OpenCodeEngine(
+            this,
+            workspaceManager,
+            bootstrapManager,
+            sandboxManager
+        )
         sshManager = SshManager()
         mcpClient = McpClient()
         browserController = BrowserController(this, catalogRepo, workspaceManager)

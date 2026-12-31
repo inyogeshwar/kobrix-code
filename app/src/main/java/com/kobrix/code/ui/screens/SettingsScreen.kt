@@ -815,7 +815,7 @@ private fun SettingsTopicSheetContent(
                         }
                     }
                 }
-                toolchains.filter { it.id == "ubuntu-proot" }.forEach { tc ->
+                toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
                     ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
                 }
                 SshRemoteCard(sshProfile, sshConnected, sshStatus, onConnectSsh, onDisconnectSsh)
@@ -836,7 +836,7 @@ private fun SettingsTopicSheetContent(
                         }
                     }
                 }
-                toolchains.filter { it.id == "ubuntu-proot" }.forEach { tc ->
+                toolchains.filter { it.id == "kobrix-bootstrap" || it.id == "ubuntu-proot" }.forEach { tc ->
                     ToolchainSetupCard(tc = tc, onInstall = { onInstallToolchain(tc.id) })
                 }
                 Button(
@@ -1524,7 +1524,13 @@ private fun ToolchainSetupCard(tc: ToolchainItem, onInstall: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text(tc.statusMessage, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
+            val isError = tc.statusMessage.startsWith("Failed:", ignoreCase = true)
+            Text(
+                tc.statusMessage,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = if (isError) p.crimsonPrimary else p.textMuted
+            )
         }
     }
 }

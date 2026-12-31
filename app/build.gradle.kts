@@ -13,8 +13,8 @@ android {
         applicationId = "com.kobrix.code"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.5.0"
     }
 
     signingConfigs {
@@ -85,4 +85,5 @@ dependencies {
     implementation(libs.jsch)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+    testImplementation("junit:junit:4.13.2")
 }

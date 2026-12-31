@@ -61,6 +61,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application as KobrixApp
     private val repo = app.catalogRepo
     private val workspace = app.workspaceManager
+    private val bootstrap = app.bootstrapManager
     private val sandbox = app.sandboxManager
     private val ssh = app.sshManager
     private val mcpClient = app.mcpClient
@@ -267,6 +268,14 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun buildInitialToolchains(): List<ToolchainItem> = listOf(
+        ToolchainItem(
+            id = "kobrix-bootstrap",
+            name = "Kobrix Bootstrap Slim (158 MB)",
+            subtitle = "Fast ARM64 runtime: bash, node, pnpm, python3.14, git, tree-sitter & glibc",
+            category = "Phone Runtime",
+            installed = bootstrap.isReady(),
+            statusMessage = bootstrap.statusSummary()
+        ),
         ToolchainItem(
             id = "ubuntu-proot",
             name = "Ubuntu PRoot Sandbox (On-Device)",
@@ -1208,6 +1217,19 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             updateToolchain(id) { it.copy(installing = true, currentStep = 0, totalSteps = 4, statusMessage = "Starting…") }
 
             val result = when (id) {
+                "kobrix-bootstrap" -> {
+                    updateToolchain(id) { it.copy(totalSteps = 100, currentStep = 0) }
+                    bootstrap.downloadAndInstall { pct, msg ->
+                        updateToolchain(id) {
+                            it.copy(installing = true, currentStep = pct, totalSteps = 100, statusMessage = msg)
+                        }
+                    }.map {
+                        updateToolchain(id) {
+                            it.copy(installing = false, installed = true, currentStep = 100, totalSteps = 100, statusMessage = bootstrap.statusSummary())
+                        }
+                        Unit
+                    }
+                }
                 "ubuntu-proot" -> sandbox.installUbuntuRootfs { ev -> handleToolchainEvent(id, ev) }
                 "craft-anything" -> sandbox.runToolchainScript("toolchains/craft_setup.sh") { ev -> handleToolchainEvent(id, ev) }
                 "rea-agents" -> sandbox.runToolchainScript("toolchains/rea_setup.sh") { ev -> handleToolchainEvent(id, ev) }
