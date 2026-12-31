@@ -390,7 +390,7 @@ fun ChatScreen(
                         KobrixEmblem(size = 48.dp, withRing = true)
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            text = "What do you want to build today?",
+                            text = com.kobrix.code.engine.core.KobrixI18n.trState("home_empty_title", "What do you want to build today?"),
                             fontFamily = FontFamily.Serif,
                             fontSize = 23.sp,
                             fontWeight = FontWeight.Bold,
@@ -399,7 +399,7 @@ fun ChatScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Turn an idea into your next project.",
+                            text = com.kobrix.code.engine.core.KobrixI18n.trState("home_empty_subtitle", "Turn an idea into your next project."),
                             fontSize = 13.5.sp,
                             color = p.textMuted,
                             textAlign = TextAlign.Center
@@ -609,7 +609,7 @@ fun ChatScreen(
                         border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.35f))
                     ) {
                         Text(
-                            "Queued (${queuedPrompts.size})",
+                            "${com.kobrix.code.engine.core.KobrixI18n.trState("chat_queue", "Queued")} (${queuedPrompts.size})",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = p.crimsonPrimary,
@@ -896,7 +896,7 @@ fun ChatScreen(
                     ) {
                         if (input.isEmpty()) {
                             Text(
-                                text = "Type a message...",
+                                text = com.kobrix.code.engine.core.KobrixI18n.trState("chat_placeholder", "Type a message..."),
                                 color = p.textMuted,
                                 fontSize = 15.5.sp
                             )

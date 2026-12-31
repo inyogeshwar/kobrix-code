@@ -1,6 +1,9 @@
 package com.kobrix.code.engine.core
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +61,12 @@ object KobrixI18n {
 
     fun tr(key: String, fallback: String): String =
         _strings.value[key]?.takeIf { it.isNotBlank() } ?: fallback
+
+    @Composable
+    fun trState(key: String, fallback: String): String {
+        val map by strings.collectAsState()
+        return map[key]?.takeIf { it.isNotBlank() } ?: fallback
+    }
 
     fun loadCached(context: Context, code: String) {
         val clean = code.trim().ifBlank { "en" }

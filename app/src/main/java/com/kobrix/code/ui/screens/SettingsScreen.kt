@@ -217,21 +217,21 @@ fun SettingsScreen(
                     Column {
                         SettingsMenuRow(
                             icon = Icons.Rounded.Key,
-                            title = "AI models & providers",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_providers", "AI models & providers"),
                             subtitle = "API keys, custom providers, fetch models...",
                             onClick = onOpenProviders
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Shield,
-                            title = "Permissions & background",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_permissions", "Permissions & background"),
                             subtitle = "Auto-approve, file access, background & voice...",
                             onClick = { activeTopic = SettingsDetailTopic.PERMISSIONS }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Extension,
-                            title = "Plugins, skills & connectors",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_plugins_mcp", "Plugins, skills & connectors"),
                             subtitle = "${workspaceConfig.plugins.size} plugins · ${workspaceConfig.skills.size} skills · ${workspaceConfig.agents.size} agents · ${mcpServers.size} MCP",
                             onClick = { activeTopic = SettingsDetailTopic.SKILLS_MCP }
                         )
@@ -250,63 +250,63 @@ fun SettingsScreen(
                     Column {
                         SettingsMenuRow(
                             icon = Icons.Rounded.Bolt,
-                            title = "Kobrix CLI agent",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_cli_agent", "Kobrix CLI agent"),
                             subtitle = "Phone Native, Ubuntu PRoot CLI, Optional SSH VPS...",
                             onClick = { activeTopic = SettingsDetailTopic.CLI_AGENT }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Terminal,
-                            title = "Linux terminal & tools",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_linux", "Linux terminal & tools"),
                             subtitle = "Ubuntu PRoot subsystem, interactive shell, packages...",
                             onClick = { activeTopic = SettingsDetailTopic.LINUX_TOOLS }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Build,
-                            title = "App & game building",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_app_game", "App & game building"),
                             subtitle = "APK build tools, Godot 4 engine helpers...",
                             onClick = { activeTopic = SettingsDetailTopic.APP_GAME_BUILD }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Search,
-                            title = "Reverse engineering",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_reverse", "Reverse engineering"),
                             subtitle = "REA and Craft Anything: one-tap setup...",
                             onClick = { activeTopic = SettingsDetailTopic.REVERSE_ENGINEERING }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Language,
-                            title = "Browser",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_browser", "Browser"),
                             subtitle = "Watch live WebView preview, console logs...",
                             onClick = onOpenBrowser
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Image,
-                            title = "Search & image APIs",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_search_image", "Search & image APIs"),
                             subtitle = "Tavily/Exa/Brave search keys & image gen API...",
                             onClick = { activeTopic = SettingsDetailTopic.WEB_AND_IMAGE }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Dns,
-                            title = "Remote servers (SSH)",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_ssh", "Remote servers (SSH)"),
                             subtitle = "VPS hosts, groups, terminal, AI chat (${sshProfiles.size})...",
                             onClick = { activeTopic = SettingsDetailTopic.SSH_MANAGER }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Palette,
-                            title = "Appearance",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_appearance", "Appearance"),
                             subtitle = "${themeMode.replaceFirstChar { it.uppercase() }}, ${accentPreset.label}, mascot...",
                             onClick = { activeTopic = SettingsDetailTopic.APPEARANCE }
                         )
                         HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(horizontal = 18.dp))
                         SettingsMenuRow(
                             icon = Icons.Rounded.Info,
-                            title = "Connection & about",
+                            title = com.kobrix.code.engine.core.KobrixI18n.trState("settings_about", "Connection & about"),
                             subtitle = "$activeWorkspace, storage, disconnect...",
                             onClick = { activeTopic = SettingsDetailTopic.ABOUT }
                         )
@@ -1158,7 +1158,7 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.APPEARANCE -> {
-                Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Text(com.kobrix.code.engine.core.KobrixI18n.trState("settings_appearance", "Appearance"), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

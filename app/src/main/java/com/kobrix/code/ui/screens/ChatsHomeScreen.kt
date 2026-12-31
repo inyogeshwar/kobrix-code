@@ -143,7 +143,7 @@ fun ChatsHomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Chats",
+                        text = com.kobrix.code.engine.core.KobrixI18n.trState("nav_chats", "Chats"),
                         fontSize = 27.sp,
                         fontWeight = FontWeight.Bold,
                         color = p.crimsonPrimary,
@@ -181,7 +181,7 @@ fun ChatsHomeScreen(
                     ) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                "Search chats",
+                                com.kobrix.code.engine.core.KobrixI18n.trState("home_search_chats", "Search chats"),
                                 color = p.textMuted,
                                 fontSize = 15.sp
                             )
@@ -315,7 +315,7 @@ fun ChatsHomeScreen(
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        "New session",
+                        com.kobrix.code.engine.core.KobrixI18n.trState("home_new_session", "New session"),
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.5.sp
@@ -661,7 +661,7 @@ private fun NewSessionModal(
                     .padding(24.dp)
             ) {
                 Text(
-                    text = "New session",
+                    text = com.kobrix.code.engine.core.KobrixI18n.trState("home_new_session", "New session"),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = p.textPrimary
