@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCE8EC"/>
+      <stop offset="45%" stop-color="#F7F7F9"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="15%" cy="18%" r="52%">
+      <stop offset="0%" stop-color="#C81E3D" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#C81E3D" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="320" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="28" fill="url(#glow)"/>
+  <rect x="1.5" y="1.5" width="1197" height="317" rx="27" fill="none" stroke="#EBECEF" stroke-width="2"/>
+  <g transform="translate(88, 76)">
+    <circle cx="84" cy="84" r="76" fill="#FFFFFF" stroke="#C81E3D" stroke-width="4"/>
+    <path d="M52 44 H68 V79 L98 44 H118 L85 81 L120 124 H99 L73 91 L68 96 V124 H52 Z" fill="#18181B"/>
+    <circle cx="110" cy="110" r="9.5" fill="#C81E3D"/>
+  </g>
+  <text x="300" y="148" fill="#18181B" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5">Kobrix Code</text>
+  <text x="304" y="198" fill="#52525B" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="25" font-weight="500">Autonomous AI Coding Agent &amp; Dev Studio for Android</text>
+  <g transform="translate(304, 224)">
+    <rect width="144" height="32" rx="16" fill="#FCE8EC"/>
+    <text x="72" y="21" text-anchor="middle" fill="#C81E3D" font-family="monospace" font-size="14" font-weight="700">v1.5.3 · ARM64</text>
+    <rect x="158" width="166" height="32" rx="16" fill="#FFFFFF" stroke="#EBECEF"/>
+    <text x="241" y="21" text-anchor="middle" fill="#3F3F46" font-family="monospace" font-size="13.5" font-weight="600">MCP · Skills · Plugins</text>
+  </g>
+</svg>

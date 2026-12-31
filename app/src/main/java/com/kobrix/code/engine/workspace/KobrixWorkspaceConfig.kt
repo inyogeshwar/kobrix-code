@@ -99,7 +99,11 @@ object KobrixWorkspaceLoader {
         ".agents/skills",
         ".opencode/skills",
         ".opencode/skill",
-        ".claude/skills"
+        ".claude/skills",
+        ".cline/skills",
+        ".github/skills",
+        ".gemini/skills",
+        ".codex/skills"
     )
 
     private val pluginDirs = listOf(
@@ -139,6 +143,7 @@ object KobrixWorkspaceLoader {
         ".roorules",
         ".kilocoderules",
         ".cursorrules",
+        ".windsurfrules",
         ".goosehints",
         ".github/copilot-instructions.md"
     )
@@ -499,6 +504,8 @@ object KobrixWorkspaceLoader {
         val candidates = listOf(
             ".kobrix/mcp_config.json",
             ".mcp.json",
+            ".claude.json",
+            ".cursor/mcp.json",
             ".vscode/mcp.json",
             ".roo/mcp.json",
             ".kilocode/mcp.json",

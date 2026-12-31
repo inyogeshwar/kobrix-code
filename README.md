@@ -1,100 +1,112 @@
 <div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg">
+    <img alt="Kobrix Code — Autonomous AI Coding Agent for Android" src="docs/banner-light.svg" width="100%">
+  </picture>
 
-# ⚡ KOBRIX CODE
+  <h3>An autonomous AI coding agent, multi-tab code editor, inline media player, and mobile dev studio — right on your phone.</h3>
 
-**Phone-First Autonomous AI Coding Agent, On-Device Linux Sandbox & Chrome-Style AI Browser for Android**
+  <p>
+    <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
+      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.5.3-C81E3D?style=for-the-badge&logo=android&logoColor=white">
+    </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1">
+      <img alt="Kobrix Bootstrap Slim" src="https://img.shields.io/badge/Bootstrap_Slim-158_MB-10B981?style=for-the-badge&logo=linux&logoColor=white">
+    </a>
+  </p>
 
-[![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-10B981?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1%20%C2%B7%20Jetpack%20Compose-C81E3D?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
-[![Release](https://img.shields.io/badge/Release-v1.5.0%20R8%20Signed-191A1F?style=for-the-badge)](https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.5.0)
-[![Bootstrap](https://img.shields.io/badge/Bootstrap-158%20MB%20Slim%20ARM64-3B82F6?style=for-the-badge)](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)
-[![License](https://img.shields.io/badge/License-MIT-3B82F6?style=for-the-badge)](#)
+  <p>
+    <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+    <img alt="Kotlin & Compose" src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white">
+    <img alt="R8 Hardened" src="https://img.shields.io/badge/Build-R8_Hardened-18181B?style=flat-square">
+    <a href="https://github.com/inyogeshwar/kobrix-code/releases">
+      <img alt="GitHub Releases" src="https://img.shields.io/github/v/release/inyogeshwar/kobrix-code?style=flat-square&color=C81E3D">
+    </a>
+    <a href="DESIGN.md">
+      <img alt="DESIGN.md" src="https://img.shields.io/badge/Spec-DESIGN.md-FB4D6D?style=flat-square">
+    </a>
+  </p>
 
-*Write, edit, debug, build apps, run autonomous coding workflows, browse the web with extensions, and execute portable Linux toolchains — directly on your phone.*
-
+  <p>
+    <a href="#features">Features</a> ·
+    <a href="#universal-plugins-skills--mcp">Universal Plugins &amp; MCP</a> ·
+    <a href="#skill-store">Skill Store</a> ·
+    <a href="#build-from-source">Build</a> ·
+    <a href="DESIGN.md">DESIGN.md</a>
+  </p>
 </div>
 
 ---
 
-## ✨ Highlights (v1.5.0)
+## Why Kobrix Code?
 
-- **Autonomous Kotlin Runtime Ecosystem** — Clean, extensible, model-agnostic architecture:
-  - **`ToolRegistry`** — Centralized catalog with 14 tool categories, alias resolution, strict JSON Schema argument validation, permission levels, dependency checks, and availability filtering (never exposes unavailable tools).
-  - **`ErrorRecovery`** — 13 structured error categories, exponential backoff retry policy, and consecutive-failure loop breakers.
-  - **`AgentObservability`** — Secret-redacted execution ring buffer (`sk-`, `ghp_`, `gho_`, `AIza`, `Bearer`) with live call/duration/token snapshots.
-  - **`SecretGuard`** — Auto-detects API keys/tokens pasted in chat, stores them AES-256 encrypted behind `{{secret:name}}` placeholders, and redacts them from logs/outputs.
-  - **`EditHistoryManager`** — Turn-level checkpoint stack for instant `/undo`, `/redo`, and per-diff revert across multi-file edits.
-  - **`PermissionEngine`** — Exact + wildcard glob matching with strict shell chaining/redirect/subshell inspection (`;`, `&&`, `||`, `|`, `>`, `$(...)`).
-  - **`DoneVoice`** — Hands-free Android TTS voice alert when long autonomous coding runs complete.
-- **Native Session & Bridge Engine** — In-process Kotlin session/message/event bus with JSONC config parsing, tool routing onto local workspace/bootstrap/PRoot layers, and optional `:4096` remote HTTP/SSE Bridge support.
-- **Kobrix Bootstrap Slim (`bootstrap-v1`, 158 MB)** — Fast, privacy-clean ARM64 runtime archive (`bash`, `zsh`, `node`, `pnpm`, `python3.14`, `git`, `curl`, `apt`, `dpkg`, `tree-sitter`, minimal ARM64 `glibc` overlay) with:
-  - 1-tap Settings download, `>= 10 MB` check, and **SHA-256 integrity verification**
-  - Automatic sandbox prefix relocation & symlink/permission restoration
-  - Dynamic latest-release fetching (`fetchLatestReleaseAssetUrl`) with zero hardcoded stale version pins
-  - Secret-safe ZIP export packaging
-- **Material You AI Browser** — Multi-tab `[N]` switcher, Incognito mode, Speed Dial, History, Bookmarks, Downloads, Find in Page, AES-256 Password Vault, and extension + MV3 request-blocking support.
-- **On-Device Linux & Toolchains** — Native ARM64 **PRoot Ubuntu 24.04** sandbox with `/proc` compatibility shims, automatic `libuproot.so` fallback, optional **APK BuildKit** (OpenJDK 17, Gradle 8.9, SDK 35, ARM64 `aapt2`), and **SSH VPS** bridges.
-- **335+ Providers & 12,000+ Models** — Unlimited BYOK keys, custom endpoints, live `/models` discovery, and automatic fallback switching on 429/quota limits.
-- **Offline Skills, Plugins & ZIP Backups** — Built-in `SKILL.md` workflows, plugin packs (`coding-engine`, `godot`, `mcp-connectors-pack`, `mobile-android`, `web-fullstack`), and 1-tap portable ZIP export/restore.
+Most mobile coding tools are either basic text editors or thin chat wrappers. **Kobrix Code** brings a complete autonomous agent runtime, real phone folder binding, multi-tab editing, inline image/video playback, and optional Linux/SSH execution into a fast **~2.8 MB** Android APK.
+
+- **Bring Your Own Keys (BYOK):** Zero pre-added clutter. Search the provider catalog or add any custom OpenAI/Anthropic-compatible endpoint, then fetch live models with real context windows.
+- **Work in Your Real Folders:** Pick any project folder on your phone (`/storage/emulated/0/...`) — every read, edit, terminal command, and diff checkpoint stays scoped to that folder.
+- **Slim & Hardened:** No heavy plaintext prompt playbooks or bundled skill packs inside the APK. Prompts are compiled into Kotlin bytecode and R8-obfuscated; skills load dynamically from the remote Skill Store or GitHub.
 
 ---
 
-## 🏗️ Architecture
+## Features
 
-```text
-kobrix-code/
-├── app/src/main/assets/
-│   ├── providers.json                 # Providers & models catalog
-│   ├── prompts/                       # Lean system prompt profiles
-│   ├── skills/                        # Built-in offline SKILL.md workflows
-│   ├── plugins/                       # Bundled agent, rule, skill & MCP plugins
-│   └── toolchains/                    # On-device toolchain installers
-├── app/src/main/jniLibs/arm64-v8a/    # ARM64 PRoot, uProot & talloc native binaries
-├── app/src/main/java/com/kobrix/code/
-│   ├── core/
-│   │   ├── model/                     # Chat, Tool, Provider, Browser & Session models
-│   │   ├── network/                   # OpenAI & Anthropic SSE streaming clients
-│   │   └── storage/                   # AES-256 EncryptedSharedPreferences vault & catalog
-│   ├── engine/
-│   │   ├── runtime/                   # ToolRegistry, ErrorRecovery, AgentObservability
-│   │   ├── opencode/                  # In-process session engine, JSONC config parser & models
-│   │   ├── core/                      # SecretGuard, EditHistory, PermissionEngine, PatchApplier, MemoryEngine, PromptBudget, DoneVoice, ApkBuildKit
-│   │   ├── browser/                   # Multi-tab WebView engine, NetRequestBlocker, ChromeExtInstaller
-│   │   ├── workspace/                 # Workspace loader, plugins, rules, agents & Bridge :4096 client
-│   │   ├── sandbox/                   # BootstrapManager (158 MB slim ARM64) & PRootSandboxManager
-│   │   ├── ssh/                       # Remote VPS / PC SSH client
-│   │   ├── backup/                    # Portable ZIP chats & projects backup manager
-│   │   └── service/                   # Foreground agent & toolchain runner services
-│   └── ui/
-│       ├── theme/                     # Dynamic Light/Dark & accent palettes
-│       ├── components/                # Brand emblem, splash, mascot, Markdown & syntax highlighting
-│       └── screens/                   # ChatsHome, Chat, Preview/Browser, SelectModel, Settings, Providers, Files, Shell
-└── app/src/test/                      # JUnit unit tests (ToolRegistry, ErrorRecovery, Observability, Config, Permissions)
-```
+| Area | Highlights |
+| :--- | :--- |
+| **Autonomous Agent Loop** | Parallel tool calls, surgical patch/edit checkpoints with 1-tap revert, live focus/steps strip, subagent orchestration, and permission controls |
+| **Multi-Tab Code Editor** | Open-file tabs bar, quick filter search, line-numbered Edit/Preview toggle, syntax highlighting, Save with undo checkpoints, and Delete |
+| **Full Markdown Support** | Crisp rendered preview ↔ raw edit for `AGENTS.md`, `DESIGN.md`, `SKILL.md`, `MEMORY.md`, `README.md`, and `.mdx`/`.mdc` files |
+| **Inline Chat Media** | Preview generated `.png`/`.jpg`/`.webp` fullscreen and play `.mp4`/`.webm` motion graphics directly inside chat |
+| **Focused Composer & Mascot** | Clean idle bar (`+` attach & Send); Model/Mode pills appear on focus/typing; mascot patrols smoothly above the composer while running |
+| **Interactive AI Browser** | Multi-tab Chrome-style WebView with dark/light sync, hardware rendering (no white flash), ad-shield, bookmarks, history, downloads & DOM tools |
+| **Optional Linux & SSH** | Standalone **Kobrix Bootstrap Slim (158 MB)**, optional Ubuntu PRoot container, Android/Godot tooling, and multi-host SSH VPS manager |
+| **Themes & Polish** | Rose Light, Dark Studio, Espresso, Indigo, Material You dynamic color, and custom monochrome notification icon |
 
 ---
 
-## 🛠️ Build & Test
+## Universal Plugins, Skills & MCP
+
+Drop any repository into Kobrix Code — it automatically understands conventions from major AI coding ecosystems:
+
+| Ecosystem | Rules / Context | Skills (`SKILL.md`) | Plugins | MCP Config |
+| :--- | :--- | :--- | :--- | :--- |
+| **Kobrix Code** | `AGENTS.md`, `DESIGN.md`, `MEMORY.md`, `.kobrix/` | `.kobrix/skills/` | `.kobrix/plugins/` | `mcp_config.json`, `kobrix.json(c)` |
+| **Claude Code** | `CLAUDE.md`, `.claude/` | `.claude/skills/` | `.claude-plugin/plugin.json` | `.mcp.json`, `.claude.json` |
+| **OpenAI Codex** | `AGENTS.md` | `.agents/skills/`, `.codex/skills/` | `.codex/plugins/` | Inline `mcp_servers` |
+| **Google Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md` | `.gemini/skills/`, `.agents/skills/` | `.gemini/plugins/`, `.agents/plugins/` | `mcp_config.json` |
+| **Cursor / Windsurf** | `.cursorrules`, `.windsurfrules`, `.cursor/rules/` | — | — | `.cursor/mcp.json` |
+| **Cline / Roo / Kilo** | `.clinerules`, `.roorules`, `.kilocoderules` | `.cline/skills/` | — | `.roo/mcp.json`, `.kilocode/mcp.json` |
+| **GitHub Copilot / Goose** | `.github/copilot-instructions.md`, `.goosehints` | `.github/skills/` | — | `.vscode/mcp.json` |
+| **OpenCode** | `opencode.json(c)` | `.opencode/skills/` | — | `opencode.json(c)` |
+
+---
+
+## Skill Store
+
+Install curated playbooks directly inside **Settings → Plugins, skills & MCP → + Skill → Store** (powered by [`skills-store/index.json`](skills-store/index.json)), create your own Markdown skill, or paste any GitHub repo/URL:
+
+- `android-build` — Kotlin/Compose architecture, Gradle builds & verification
+- `godot-mobile` — Godot 4.x GDScript 2.0, mobile performance & headless checks
+- `web-fullstack` — React/Next.js, REST/SQL design & mobile-first UI
+- `motion-graphics` — Choreography, easing curves, kinetic typography & H.264 MP4 rendering
+- `design-md` — Visual design tokens (`DESIGN.md`) companion to `AGENTS.md`
+- `security-audit` — OWASP, workspace boundaries & secret-redaction checks
+- `systematic-debugging` — Evidence-first root-cause debugging
+- `code-review` — Severity-ranked reviews with lifecycle & test checks
+
+---
+
+## Build from Source
 
 ```bash
-# Run automated unit tests
-./gradlew testDebugUnitTest --no-daemon
-
-# Build signed, R8-optimized release APK
-./gradlew assembleRelease --no-daemon
+git clone https://github.com/inyogeshwar/kobrix-code.git
+cd kobrix-code
+./gradlew testDebugUnitTest assembleRelease --no-daemon
 ```
 
-Signed APK output: `app/build/outputs/apk/release/app-release.apk`
+Release APK output: `app/build/outputs/apk/release/app-release.apk`
 
 ---
 
-## 📦 Releases
-
-- **App (`v1.5.0`):** [Kobrix Code v1.5.0](https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.5.0)
-- **Bootstrap (`bootstrap-v1`):** [Kobrix Bootstrap Slim ARM64 v1 (157.98 MB)](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)
-
----
-
-## 🙏 Credits
-
-Built with Kotlin, Jetpack Compose Material 3, OkHttp, Kotlinx Serialization, JSch, Apache Commons Compress, and ARM64 PRoot.
+<div align="center">
+  <sub>Built for developers who want a real autonomous coding studio in their pocket.</sub>
+</div>
