@@ -27,8 +27,15 @@
       "id": "motion-graphics",
       "name": "motion-graphics",
       "category": "Media",
-      "description": "Programmatic video, animation timing, FFmpeg encoding, and inline media verification workflows.",
+      "description": "Code-driven motion graphics, choreography, easing tables, kinetic typography, and H.264 MP4 rendering.",
       "file": "skills-store/motion-graphics/SKILL.md"
+    },
+    {
+      "id": "design-md",
+      "name": "design-md",
+      "category": "Design",
+      "description": "Create, read, and enforce DESIGN.md visual design tokens (colors, typography, spacing, components).",
+      "file": "skills-store/design-md/SKILL.md"
     },
     {
       "id": "security-audit",

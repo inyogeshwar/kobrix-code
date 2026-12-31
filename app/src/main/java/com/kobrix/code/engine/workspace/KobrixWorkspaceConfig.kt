@@ -120,6 +120,8 @@ object KobrixWorkspaceLoader {
     private val rootRuleFiles = listOf(
         ".kobrix/AGENTS.md",
         "AGENTS.md",
+        "DESIGN.md",
+        ".kobrix/DESIGN.md",
         ".agents/AGENTS.md",
         "GEMINI.md",
         "CLAUDE.md",
