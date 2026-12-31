@@ -105,7 +105,10 @@ object KobrixWorkspaceLoader {
     private val pluginDirs = listOf(
         ".kobrix/plugins",
         ".agents/plugins",
-        ".claude-plugin"
+        ".claude-plugin",
+        ".claude/plugins",
+        ".codex/plugins",
+        ".gemini/plugins"
     )
 
     private val ruleDirs = listOf(
@@ -364,15 +367,19 @@ object KobrixWorkspaceLoader {
             val base = File(root, relRoot)
             if (!base.isDirectory) continue
             base.listFiles()?.filter { it.isDirectory }?.forEach { pluginDir ->
-                val manifestFile = File(pluginDir, "plugin.json")
-                if (!manifestFile.isFile) return@forEach
+                // Universal manifest lookup: Kobrix/Codex/Antigravity (plugin.json) OR Claude (.claude-plugin/plugin.json)
+                val manifestFile = File(pluginDir, "plugin.json").takeIf { it.isFile }
+                    ?: File(pluginDir, ".claude-plugin/plugin.json").takeIf { it.isFile }
+                    ?: return@forEach
                 val manifest = runCatching {
                     json.parseToJsonElement(stripJsonComments(manifestFile.readText())).jsonObject
                 }.getOrNull() ?: return@forEach
                 val dirName = pluginDir.name
                 val name = manifest["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: dirName
                 if (seen.containsKey(name.lowercase())) return@forEach
-                val displayName = manifest["displayName"]?.jsonPrimitive?.contentOrNull ?: name
+                val displayName = manifest["displayName"]?.jsonPrimitive?.contentOrNull
+                    ?: manifest["display_name"]?.jsonPrimitive?.contentOrNull
+                    ?: name
                 val desc = manifest["description"]?.jsonPrimitive?.contentOrNull ?: ""
                 val version = manifest["version"]?.jsonPrimitive?.contentOrNull ?: "1.0.0"
                 val defaultDisabled = manifest["disabled"]?.jsonPrimitive?.booleanOrNull ?: false
@@ -422,10 +429,24 @@ object KobrixWorkspaceLoader {
                     }.orEmpty()
                 } else emptyList()
 
-                val mcpFile = File(pluginDir, "mcp_config.json")
-                val mcpServers = if (mcpFile.isFile) {
-                    runCatching { parsePluginMcpJson(mcpFile.readText(), dirName) }.getOrDefault(emptyList())
-                } else emptyList()
+                // Universal MCP server lookup: mcp_config.json, .mcp.json, OR inline mcpServers / mcp_servers in plugin.json
+                val mcpServers = buildList {
+                    listOf("mcp_config.json", ".mcp.json").forEach { fname ->
+                        val mf = File(pluginDir, fname)
+                        if (mf.isFile) {
+                            addAll(runCatching { parsePluginMcpJson(mf.readText(), dirName) }.getOrDefault(emptyList()))
+                        }
+                    }
+                    val inlineObj = manifest["mcpServers"]?.let { runCatching { it.jsonObject }.getOrNull() }
+                        ?: manifest["mcp_servers"]?.let { runCatching { it.jsonObject }.getOrNull() }
+                    inlineObj?.entries?.forEach { (srvName, el) ->
+                        val srvObj = runCatching { el.jsonObject }.getOrNull() ?: return@forEach
+                        val url = srvObj["url"]?.jsonPrimitive?.contentOrNull
+                            ?: srvObj["serverUrl"]?.jsonPrimitive?.contentOrNull
+                            ?: return@forEach
+                        add(PluginMcpSpec(serverName = "${dirName}_$srvName", url = url, pluginId = dirName))
+                    }
+                }.distinctBy { it.serverName }
 
                 seen[name.lowercase()] = PluginSpec(
                     id = dirName,
@@ -560,7 +581,10 @@ object KobrixWorkspaceLoader {
 
     private fun parsePluginMcpJson(raw: String, pluginId: String): List<PluginMcpSpec> {
         val obj = json.parseToJsonElement(stripJsonComments(raw)).jsonObject
-        val servers = obj["mcpServers"]?.jsonObject ?: return emptyList()
+        val servers = obj["mcpServers"]?.let { runCatching { it.jsonObject }.getOrNull() }
+            ?: obj["mcp_servers"]?.let { runCatching { it.jsonObject }.getOrNull() }
+            ?: obj["servers"]?.let { runCatching { it.jsonObject }.getOrNull() }
+            ?: return emptyList()
         return servers.entries.mapNotNull { (srvName, el) ->
             val srvObj = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
             val url = srvObj["url"]?.jsonPrimitive?.contentOrNull
