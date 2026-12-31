@@ -367,139 +367,180 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
             )
         }
 
-        // Top Status Banners: Offline Warning & In-App GitHub Auto-Updater
+        // Top Offline Status Banner (keeps header clear when online)
         if (!showSplash) {
             val p = LocalKobrixPalette.current
             val activeUrl = vm.getBaseUrl(selectedProviderId).ifBlank { activeProvider?.api.orEmpty() }
             val isLocalProvider = activeUrl.isNotBlank() && com.kobrix.code.core.network.NetworkMonitor.isLocalEndpoint(activeUrl)
             val showOfflineBanner = !isOnline && !isLocalProvider
-            val showUpdateBanner = !updateBannerDismissed && (
+            val showUpdateDialog = !updateBannerDismissed && (
                 updateState is com.kobrix.code.core.update.UpdateUiState.Available ||
                     updateState is com.kobrix.code.core.update.UpdateUiState.Downloading ||
                     updateState is com.kobrix.code.core.update.UpdateUiState.ReadyToInstall
                 )
 
-            Column(
+            AnimatedVisibility(
+                visible = showOfflineBanner,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                AnimatedVisibility(visible = showOfflineBanner) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = androidx.compose.ui.graphics.Color(0xFF92400E),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.fillMaxWidth()
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = androidx.compose.ui.graphics.Color(0xFF92400E),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.WifiOff,
-                                contentDescription = null,
-                                tint = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                "No internet — cloud models need Wi-Fi or mobile data.",
-                                color = androidx.compose.ui.graphics.Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        Icon(
+                            Icons.Rounded.WifiOff,
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "No internet — cloud models need Wi-Fi or mobile data.",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
+            }
 
-                AnimatedVisibility(visible = showUpdateBanner) {
+            // Centered Square Update Dialog (never overlaps the top app bar)
+            if (showUpdateDialog) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = {
+                        if (updateState !is com.kobrix.code.core.update.UpdateUiState.Downloading) {
+                            vm.dismissUpdateBanner()
+                        }
+                    }
+                ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = p.cardBg,
-                        border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.45f)),
-                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        shadowElevation = 14.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            com.kobrix.code.ui.components.KobrixEmblem(size = 48.dp, withRing = true)
                             when (val st = updateState) {
                                 is com.kobrix.code.core.update.UpdateUiState.Available -> {
+                                    Text(
+                                        "Update available",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = p.textPrimary
+                                    )
+                                    Surface(shape = CircleShape, color = p.crimsonSoft) {
+                                        Text(
+                                            "v${st.info.latestVersion}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = p.crimsonPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                    Text(
+                                        st.info.notes.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n")
+                                            .ifBlank { "A newer universal APK of Kobrix Code is ready to install." },
+                                        fontSize = 12.5.sp,
+                                        color = p.textSecondary,
+                                        lineHeight = 18.sp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Update v${st.info.latestVersion} available", fontWeight = FontWeight.Bold, fontSize = 12.8.sp, color = p.textPrimary)
-                                            Text("Tap Update to download & install in-app", fontSize = 11.sp, color = p.textMuted)
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = p.cardElevated,
+                                            border = BorderStroke(1.dp, p.cardStroke),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { vm.dismissUpdateBanner() }
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(vertical = 11.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("Later", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = p.textSecondary)
+                                            }
                                         }
                                         Surface(
-                                            shape = CircleShape,
+                                            shape = RoundedCornerShape(12.dp),
                                             color = p.crimsonPrimary,
-                                            modifier = Modifier.clickable { vm.downloadAndInstallUpdate(st.info) }
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { vm.downloadAndInstallUpdate(st.info) }
                                         ) {
-                                            Text(
-                                                "Update",
-                                                color = androidx.compose.ui.graphics.Color.White,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
+                                            Box(
+                                                modifier = Modifier.padding(vertical = 11.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("Update now", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White)
+                                            }
                                         }
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = "Dismiss",
-                                            tint = p.textMuted,
-                                            modifier = Modifier.size(16.dp).clickable { vm.dismissUpdateBanner() }
-                                        )
                                     }
                                 }
                                 is com.kobrix.code.core.update.UpdateUiState.Downloading -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            "Downloading v${st.info.latestVersion} · ${st.progressPercent}% (${String.format("%.1f", st.downloadedMb)}/${String.format("%.1f", st.totalMb)} MB)",
-                                            fontSize = 11.8.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = p.textPrimary,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
+                                    Text(
+                                        "Downloading v${st.info.latestVersion}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp,
+                                        color = p.textPrimary
+                                    )
                                     LinearProgressIndicator(
                                         progress = { (st.progressPercent / 100f).coerceIn(0f, 1f) },
                                         color = p.crimsonPrimary,
                                         trackColor = p.cardElevated,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                    Text(
+                                        "${st.progressPercent}%  •  ${String.format("%.1f", st.downloadedMb)} / ${String.format("%.1f", st.totalMb)} MB",
+                                        fontSize = 12.sp,
+                                        color = p.textMuted
+                                    )
                                 }
                                 is com.kobrix.code.core.update.UpdateUiState.ReadyToInstall -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    Text(
+                                        "v${st.info.latestVersion} ready",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 18.sp,
+                                        color = p.textPrimary
+                                    )
+                                    Text(
+                                        "Download complete. Tap Install to finish updating and restart Kobrix Code.",
+                                        fontSize = 12.5.sp,
+                                        color = p.textSecondary,
+                                        lineHeight = 18.sp
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = p.emeraldBadge,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { vm.installDownloadedUpdate(st.apkFile) }
                                     ) {
-                                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = p.emeraldBadge, modifier = Modifier.size(18.dp))
-                                        Text("v${st.info.latestVersion} ready to install", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary, modifier = Modifier.weight(1f))
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = p.emeraldBadge,
-                                            modifier = Modifier.clickable { vm.installDownloadedUpdate(st.apkFile) }
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 12.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                "Install",
-                                                color = androidx.compose.ui.graphics.Color.White,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
+                                            Text("Install update", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color.White)
                                         }
                                     }
                                 }

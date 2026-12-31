@@ -406,6 +406,10 @@ td {
   color: var(--ink-secondary);
 }
 
+td code {
+  white-space: nowrap;
+}
+
 td:first-child {
   color: var(--ink);
   font-weight: 500;
