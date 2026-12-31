@@ -36,14 +36,18 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
@@ -1126,53 +1130,201 @@ private fun SettingsTopicSheetContent(
             }
 
             SettingsDetailTopic.ABOUT -> {
-                Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                Surface(shape = RoundedCornerShape(24.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            com.kobrix.code.ui.components.KobrixEmblem(size = 46.dp, withRing = true)
-                            Column {
-                                Text("Kobrix Code", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = p.textPrimary)
-                                Text(
-                                    "Version ${com.kobrix.code.BuildConfig.VERSION_NAME} (build ${com.kobrix.code.BuildConfig.VERSION_CODE})",
-                                    fontSize = 12.5.sp,
-                                    color = p.crimsonPrimary,
-                                    fontWeight = FontWeight.Medium
-                                )
+                val aboutContext = LocalContext.current
+                val openUrl: (String) -> Unit = { url ->
+                    runCatching {
+                        aboutContext.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
-                        }
-                        Text("Autonomous AI coding agent and mobile development workspace running directly on your phone.", fontSize = 12.8.sp, color = p.textSecondary)
-                        HorizontalDivider(color = p.dividerHairline)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Active workspace", fontSize = 12.5.sp, color = p.textMuted)
-                            Text(activeWorkspace, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Execution mode", fontSize = 12.5.sp, color = p.textMuted)
-                            Text(executionTarget.label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("SSH status", fontSize = 12.5.sp, color = p.textMuted)
-                            Text(if (sshConnected) "Connected" else "Offline", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (sshConnected) p.emeraldBadge else p.textSecondary)
-                        }
-                        Surface(shape = RoundedCornerShape(12.dp), color = p.cardElevated, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                activeWorkspacePath,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
-                                color = p.textMuted,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                        if (sshConnected) {
-                            OutlinedButton(
-                                onClick = { onDisconnectSsh() },
-                                modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Hero Brand Card
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Text("Disconnect SSH Host", color = p.crimsonPrimary)
+                                com.kobrix.code.ui.components.KobrixEmblem(size = 52.dp, withRing = true)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Kobrix Code", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = p.textPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(shape = RoundedCornerShape(8.dp), color = p.crimsonPrimary.copy(alpha = 0.14f)) {
+                                            Text(
+                                                "v${com.kobrix.code.BuildConfig.VERSION_NAME} (${com.kobrix.code.BuildConfig.VERSION_CODE})",
+                                                fontSize = 11.sp,
+                                                color = p.crimsonPrimary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        Surface(shape = RoundedCornerShape(8.dp), color = p.cardElevated) {
+                                            Text(
+                                                "Apache-2.0",
+                                                fontSize = 11.sp,
+                                                color = p.textSecondary,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                "Autonomous AI coding agent, multi-tab code editor, inline media player, and mobile dev studio running directly on Android.",
+                                fontSize = 12.8.sp,
+                                color = p.textSecondary,
+                                lineHeight = 18.sp
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = p.cardElevated,
+                                border = BorderStroke(1.dp, p.dividerHairline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openUrl("https://github.com/inyogeshwar") }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .background(p.crimsonPrimary.copy(alpha = 0.14f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Rounded.Person, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Created by Yogeshwar", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                        Text("github.com/inyogeshwar", fontSize = 11.5.sp, color = p.textMuted)
+                                    }
+                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                     }
+
+                    // Links & Project Resources Card
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke)
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                            val links = listOf(
+                                Triple(Icons.Rounded.Language, "Official Website" to "inyogeshwar.github.io/kobrix-code", "https://inyogeshwar.github.io/kobrix-code/"),
+                                Triple(Icons.Rounded.Description, "Documentation" to "Setup guides, BYOK, skills & MCP", "https://inyogeshwar.github.io/kobrix-code/docs.html"),
+                                Triple(Icons.Rounded.Code, "GitHub Repository" to "Source code, issues & contributions", "https://github.com/inyogeshwar/kobrix-code"),
+                                Triple(Icons.Rounded.Download, "Latest Releases" to "Universal APK & bootstrap updates", "https://github.com/inyogeshwar/kobrix-code/releases/latest"),
+                                Triple(Icons.Rounded.Shield, "License & Security" to "Apache License 2.0 • Open Source", "https://github.com/inyogeshwar/kobrix-code/blob/main/LICENSE")
+                            )
+                            links.forEachIndexed { index, (icon, labelPair, url) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { openUrl(url) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(p.cardElevated, RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(icon, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(labelPair.first, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                        Text(labelPair.second, fontSize = 11.5.sp, color = p.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(16.dp))
+                                }
+                                if (index < links.lastIndex) {
+                                    HorizontalDivider(
+                                        color = p.dividerHairline,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Runtime & Connection Card
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Connection & workspace", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Active workspace", fontSize = 12.5.sp, color = p.textMuted)
+                                Text(activeWorkspace, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Execution mode", fontSize = 12.5.sp, color = p.textMuted)
+                                Text(executionTarget.label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("SSH status", fontSize = 12.5.sp, color = p.textMuted)
+                                Text(
+                                    if (sshConnected) "Connected" else "Offline",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (sshConnected) p.emeraldBadge else p.textSecondary
+                                )
+                            }
+                            Surface(shape = RoundedCornerShape(12.dp), color = p.cardElevated, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    activeWorkspacePath,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.5.sp,
+                                    color = p.textMuted,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                            if (sshConnected) {
+                                OutlinedButton(
+                                    onClick = { onDisconnectSsh() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Disconnect SSH Host", color = p.crimsonPrimary)
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        "© 2026 Kobrix Code • Yogeshwar (@inyogeshwar)",
+                        fontSize = 11.sp,
+                        color = p.textMuted,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
                 }
             }
 
