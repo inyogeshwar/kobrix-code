@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a crash, UI glitch, or unexpected behavior in Kobrix Code
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include enough details so we can reproduce and fix it quickly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Tell us how to trigger this issue step by step.
+      placeholder: |
+        1. Open Kobrix Code
+        2. Select a folder / tap ...
+        3. See error ...
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: Kobrix Code version
+      placeholder: e.g. v1.5.3
+    validations:
+      required: true
+  - type: input
+    id: device_info
+    attributes:
+      label: Android version & device / ABI
+      placeholder: e.g. Android 14, arm64-v8a
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Paste any error text or attach screenshots. Do not include API keys or secrets!
+      render: shell
