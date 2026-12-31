@@ -14,7 +14,7 @@
       <img alt="Read Documentation" src="https://img.shields.io/badge/Docs-Read_Guide-7F52FF?style=for-the-badge&logo=readthedocs&logoColor=white">
     </a>
     <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
-      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.6.1-18181B?style=for-the-badge&logo=android&logoColor=white">
+      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.6.2-18181B?style=for-the-badge&logo=android&logoColor=white">
     </a>
     <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1">
       <img alt="Kobrix Bootstrap Slim" src="https://img.shields.io/badge/Bootstrap_Slim-158_MB-10B981?style=for-the-badge&logo=linux&logoColor=white">

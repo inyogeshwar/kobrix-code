@@ -463,9 +463,20 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                         )
                                     }
+                                    val cleanNotes = st.info.notes.lineSequence()
+                                        .map { line ->
+                                            line.trim()
+                                                .replace(Regex("^#+\\s*"), "")
+                                                .replace(Regex("^[-*]\\s*"), "• ")
+                                                .replace("**", "")
+                                                .replace("`", "")
+                                        }
+                                        .filter { it.isNotBlank() }
+                                        .take(4)
+                                        .joinToString("\n")
+                                        .ifBlank { "A newer universal APK of Kobrix Code is ready to install." }
                                     Text(
-                                        st.info.notes.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n")
-                                            .ifBlank { "A newer universal APK of Kobrix Code is ready to install." },
+                                        cleanNotes,
                                         fontSize = 12.5.sp,
                                         color = p.textSecondary,
                                         lineHeight = 18.sp,
@@ -513,17 +524,30 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                                         fontSize = 17.sp,
                                         color = p.textPrimary
                                     )
-                                    LinearProgressIndicator(
-                                        progress = { (st.progressPercent / 100f).coerceIn(0f, 1f) },
-                                        color = p.crimsonPrimary,
-                                        trackColor = p.cardElevated,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Text(
-                                        "${st.progressPercent}%  •  ${String.format("%.1f", st.downloadedMb)} / ${String.format("%.1f", st.totalMb)} MB",
-                                        fontSize = 12.sp,
-                                        color = p.textMuted
-                                    )
+                                    if (st.totalMb > 0f) {
+                                        LinearProgressIndicator(
+                                            progress = { (st.progressPercent / 100f).coerceIn(0f, 1f) },
+                                            color = p.crimsonPrimary,
+                                            trackColor = p.cardElevated,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text(
+                                            "${st.progressPercent}%  •  ${String.format("%.1f", st.downloadedMb)} / ${String.format("%.1f", st.totalMb)} MB",
+                                            fontSize = 12.sp,
+                                            color = p.textMuted
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            color = p.crimsonPrimary,
+                                            trackColor = p.cardElevated,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text(
+                                            "${String.format("%.2f", st.downloadedMb)} MB downloaded…",
+                                            fontSize = 12.sp,
+                                            color = p.textMuted
+                                        )
+                                    }
                                 }
                                 is com.kobrix.code.core.update.UpdateUiState.ReadyToInstall -> {
                                     Text(

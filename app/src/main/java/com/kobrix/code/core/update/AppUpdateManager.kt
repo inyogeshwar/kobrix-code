@@ -127,6 +127,7 @@ class AppUpdateManager(private val context: Context) {
                     val totalBytes = body.contentLength()
                     var downloaded = 0L
                     var lastPercent = -1
+                    var lastReportedBytes = 0L
                     body.byteStream().use { input ->
                         targetFile.outputStream().use { output ->
                             val buf = ByteArray(16 * 1024)
@@ -135,12 +136,14 @@ class AppUpdateManager(private val context: Context) {
                                 if (read == -1) break
                                 output.write(buf, 0, read)
                                 downloaded += read
-                                val pct = if (totalBytes > 0) ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
-                                if (pct != lastPercent) {
+                                val pct = if (totalBytes > 0) ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100) else -1
+                                val shouldEmit = if (totalBytes > 0) pct != lastPercent else (downloaded - lastReportedBytes) >= 65_536L
+                                if (shouldEmit) {
                                     lastPercent = pct
+                                    lastReportedBytes = downloaded
                                     _state.value = UpdateUiState.Downloading(
                                         info = info,
-                                        progressPercent = pct,
+                                        progressPercent = if (pct >= 0) pct else 0,
                                         downloadedMb = downloaded / (1024f * 1024f),
                                         totalMb = if (totalBytes > 0) totalBytes / (1024f * 1024f) else 0f
                                     )

@@ -101,6 +101,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -714,76 +715,144 @@ fun ChatScreen(
                             vertical = if (isCompactPhone) 8.dp else 10.dp
                         )
                     ) {
-                    // Clean attachment chips (images & files) above the text input
+                    // DeepSeek-style attachment cards (real image thumbnails + styled file badges + quick chips)
                     if (pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             pendingImages.forEach { rel ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = p.crimsonSoft,
-                                    border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.45f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                val thumbBmp = remember(rel, workspaceRootPath) {
+                                    runCatching {
+                                        val f = java.io.File(workspaceRootPath, rel)
+                                        if (!f.exists()) null
+                                        else {
+                                            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                                            android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)
+                                        }
+                                    }.getOrNull()
+                                }
+                                Box(modifier = Modifier.size(68.dp)) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = p.cardElevated,
+                                        border = BorderStroke(1.dp, p.cardStroke),
+                                        modifier = Modifier.fillMaxSize()
                                     ) {
-                                        Icon(Icons.Rounded.Image, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(14.dp))
-                                        Text(
-                                            rel.substringAfterLast('/'),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = p.crimsonPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 120.dp)
-                                        )
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = "Remove image",
-                                            tint = p.crimsonPrimary,
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clickable { pendingImages.remove(rel) }
-                                        )
+                                        if (thumbBmp != null) {
+                                            androidx.compose.foundation.Image(
+                                                bitmap = thumbBmp.asImageBitmap(),
+                                                contentDescription = rel.substringAfterLast('/'),
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Rounded.Image, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(24.dp))
+                                            }
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.72f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .size(20.dp)
+                                            .clickable { pendingImages.remove(rel) }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Remove image", tint = Color.White, modifier = Modifier.size(12.dp))
+                                        }
                                     }
                                 }
                             }
                             pendingFiles.forEach { rel ->
+                                val fName = rel.substringAfterLast('/')
+                                val ext = fName.substringAfterLast('.', "FILE").uppercase().take(4)
+                                val sizeLabel = remember(rel, workspaceRootPath) {
+                                    runCatching {
+                                        val b = java.io.File(workspaceRootPath, rel).length()
+                                        if (b >= 1024 * 1024) String.format("%.1f MB", b / (1024f * 1024f))
+                                        else if (b >= 1024) String.format("%.1f KB", b / 1024f)
+                                        else "$b B"
+                                    }.getOrDefault("")
+                                }
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = p.cardElevated,
-                                    border = BorderStroke(1.dp, p.cardStroke)
+                                    border = BorderStroke(1.dp, p.cardStroke),
+                                    modifier = Modifier.height(68.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(14.dp))
-                                        Text(
-                                            rel.substringAfterLast('/'),
-                                            fontSize = 11.5.sp,
-                                            color = p.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 120.dp)
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = if (ext == "PDF") p.crimsonPrimary.copy(alpha = 0.16f) else p.crimsonSoft,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(ext, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = p.crimsonPrimary, fontFamily = FontFamily.Monospace)
+                                            }
+                                        }
+                                        Column(modifier = Modifier.widthIn(max = 128.dp)) {
+                                            Text(fName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            if (sizeLabel.isNotBlank()) {
+                                                Text(sizeLabel, fontSize = 10.5.sp, color = p.textMuted)
+                                            }
+                                        }
                                         Icon(
                                             Icons.Rounded.Close,
                                             contentDescription = "Remove file",
                                             tint = p.textMuted,
                                             modifier = Modifier
-                                                .size(14.dp)
+                                                .size(16.dp)
                                                 .clickable { pendingFiles.remove(rel) }
                                         )
                                     }
+                                }
+                            }
+                        }
+                        // Quick prompt chips right under attachments
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val quickChips = if (pendingImages.isNotEmpty()) {
+                                listOf("What's This →", "Suggest a Solution →", "Analyze →", "Extract Text →")
+                            } else {
+                                listOf("Analyze →", "Summarize →", "Suggest a Solution →")
+                            }
+                            quickChips.forEach { chip ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = p.cardElevated,
+                                    border = BorderStroke(1.dp, p.dividerHairline),
+                                    modifier = Modifier.clickable {
+                                        val clean = chip.removeSuffix(" →").trim()
+                                        val prompt = buildOutgoingWithAttachments(clean)
+                                        pendingImages.clear()
+                                        pendingFiles.clear()
+                                        input = ""
+                                        if (isBusy) queuedPrompts.add(prompt) else onSendPrompt(prompt)
+                                    }
+                                ) {
+                                    Text(
+                                        chip,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = p.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
@@ -841,33 +910,63 @@ fun ChatScreen(
                             ModalBottomSheet(
                                 onDismissRequest = { showPlusTools = false },
                                 containerColor = p.bgCanvas,
-                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 18.dp)
-                                        .padding(bottom = 24.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(bottom = 26.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("Attach & Quick Actions", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = p.textPrimary)
-                                    Spacer(Modifier.height(2.dp))
+                                    Text("Add to chat", fontWeight = FontWeight.Bold, fontSize = 16.5.sp, color = p.textPrimary)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        listOf(
+                                            Triple(Icons.Rounded.Image, "Photos") {
+                                                showPlusTools = false
+                                                imagePicker.launch("image/*")
+                                            },
+                                            Triple(Icons.Rounded.AttachFile, "Files") {
+                                                showPlusTools = false
+                                                filePicker.launch(arrayOf("*/*"))
+                                            },
+                                            Triple(Icons.Rounded.Terminal, "Terminal") {
+                                                showPlusTools = false
+                                                onOpenShell()
+                                            }
+                                        ).forEach { (icon, label, action) ->
+                                            Surface(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(84.dp)
+                                                    .clickable { action() },
+                                                shape = RoundedCornerShape(18.dp),
+                                                color = p.cardBg,
+                                                border = BorderStroke(1.dp, p.cardStroke)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    verticalArrangement = Arrangement.Center,
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Icon(icon, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(24.dp))
+                                                    Spacer(Modifier.height(6.dp))
+                                                    Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                                }
+                                            }
+                                        }
+                                    }
                                     listOf(
-                                        Triple(Icons.Rounded.Image, "Attach image (Vision)") {
-                                            showPlusTools = false
-                                            imagePicker.launch("image/*")
-                                        },
-                                        Triple(Icons.Rounded.AttachFile, "Attach file / ZIP") {
-                                            showPlusTools = false
-                                            filePicker.launch(arrayOf("*/*"))
-                                        },
                                         Triple(Icons.Rounded.ContentPaste, "Browse workspace files") {
                                             showPlusTools = false
                                             onOpenFiles()
                                         },
-                                        Triple(Icons.Rounded.Terminal, "Linux terminal") {
+                                        Triple(Icons.Rounded.Language, "Open browser") {
                                             showPlusTools = false
-                                            onOpenShell()
+                                            onOpenBrowser()
                                         }
                                     ).forEach { (icon, label, action) ->
                                         Surface(
@@ -883,7 +982,7 @@ fun ChatScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                                             ) {
-                                                Icon(icon, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(20.dp))
+                                                Icon(icon, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(20.dp))
                                                 Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.textPrimary)
                                             }
                                         }
