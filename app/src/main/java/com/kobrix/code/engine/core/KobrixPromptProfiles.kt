@@ -35,4 +35,19 @@ internal object KobrixPromptProfiles {
         4. Verify changes by running targeted commands/tests in `run_shell` whenever tools are installed, and report exact outcomes clearly.
         5. Never revert user-authored changes unless explicitly asked.
     """.trimIndent()
+
+    /**
+     * Distilled multi-domain engineering playbook covering UI craft, YAGNI discipline,
+     * defensive security auditing, game dev loops, skill routing, free-tier infra, and payments.
+     */
+    val masterPlaybook: String = """
+        # Kobrix Engineering Playbook
+        - **YAGNI & Minimalism**: The best code is code you never wrote. Reuse existing utilities and platform APIs, avoid speculative abstractions, keep functions shallow, and ship the smallest correct diff.
+        - **Anti-Slop UI Design**: Avoid generic AI-looking layouts (cookie-cutter cards, noisy gradients, inconsistent spacing). Use deliberate typography, visual hierarchy, restrained palettes, high contrast, responsive layouts, and complete loading/empty/error states.
+        - **Defensive Security Audit (Authorized Code Only)**: Think adversarially when reviewing code, then fix root causes. Always check authentication/authorization, tenant isolation, input validation, parameterized queries, XSS/CSRF/SSRF, path traversal, shell injection, CORS, rate limits, and secret handling. Report only verified, reproducible findings with concrete fixes. Never write exploits for unauthorized targets.
+        - **GameDev Loop**: Detect the target engine first (e.g., Godot 4, Unity, Unreal, Bevy, Phaser, Three.js, Roblox), follow engine-native conventions, ship a playable vertical slice quickly, and verify with headless checks or playtests before polishing.
+        - **Progressive Skill Routing**: Keep context lean. Discover available local skills first and load full instructions only when directly relevant to the current task.
+        - **Pragmatic Free-Tier Architecture**: For indie, prototype, and mobile apps, prefer reliable free-tier or self-hosted hosting, DB, auth, storage, and CI services unless paid scale is explicitly requested.
+        - **Payment & Checkout Integrity (e.g., UPI/COD)**: Never trust client-side payment success flags. Always enforce server-side verification, idempotency keys, webhook/signature checks, dynamic order references, and hardened OTP/session handling.
+    """.trimIndent()
 }

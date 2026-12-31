@@ -1396,6 +1396,9 @@ class AgentHarness(
         appendLine(familyPrompt)
         appendLine()
 
+        appendLine(com.kobrix.code.engine.core.KobrixPromptProfiles.masterPlaybook)
+        appendLine()
+
         when (effort) {
             ReasoningEffort.HIGH -> appendLine("Reasoning depth: HIGH — perform deep root-cause analysis, check edge cases, and verify thoroughly.")
             ReasoningEffort.MEDIUM -> appendLine("Reasoning depth: MEDIUM — balance speed with thorough multi-file checks.")
