@@ -70,7 +70,19 @@ object PermissionEngine {
             }
         }
 
-        if (unsafe) return PermissionDecision.ASK
+        if (unsafe) {
+            // Allow pure read-only pipelines (e.g. `ls -la dir && ls -la other | head -20`)
+            // only if there are no redirects, command substitutions, or backticks.
+            val hasDangerMeta = command.contains('>') || command.contains('<') ||
+                command.contains("$(") || command.contains('`') || command.contains(';')
+            if (autoApproveSafe && !hasDangerMeta && parts.isNotEmpty() && parts.all { part ->
+                val t = part.trim()
+                t.isNotEmpty() && SAFE_READONLY_CMDS.any { t == it.trim() || t.startsWith("$it ") || t.startsWith("$it\t") }
+            }) {
+                return PermissionDecision.ALLOW
+            }
+            return PermissionDecision.ASK
+        }
         if (autoApproveSafe && SAFE_READONLY_CMDS.any { command.trim().startsWith(it) }) {
             return PermissionDecision.ALLOW
         }
@@ -94,7 +106,10 @@ object PermissionEngine {
         PermissionRule("run_shell", "allow", "node -v*")
     )
 
-    private val SAFE_READONLY_CMDS = listOf("ls", "pwd", "whoami", "uname", "git status", "git log", "which ")
+    private val SAFE_READONLY_CMDS = listOf(
+        "ls", "pwd", "whoami", "uname", "git status", "git log", "which ",
+        "head", "tail", "wc", "stat", "file", "echo"
+    )
 
     private fun matchesWildcard(pattern: String, target: String): Boolean {
         if (pattern.startsWith(EXACT_PREFIX)) return pattern.removePrefix(EXACT_PREFIX) == target

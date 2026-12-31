@@ -17,14 +17,18 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -218,29 +222,45 @@ fun ChatScreen(
             trimmed
         }
     }
-    val showComposerControls = composerFocused || input.isNotBlank() || isBusy
+    val showComposerControls = (composerFocused || input.isNotBlank() || isBusy) && pendingQuestion == null
     var inspectedTool by remember { mutableStateOf<ToolExecutionItem?>(null) }
     var inspectedSubagent by remember { mutableStateOf<SubagentState?>(null) }
+    val pendingImages = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val pendingFiles = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val rel = onAttachUri(uri)
-            if (rel.isNotBlank()) input = (input.trim() + " [Attached image: $rel]").trim()
+            if (rel.isNotBlank() && rel !in pendingImages) pendingImages.add(rel)
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val rel = onAttachUri(uri)
-            if (rel.isNotBlank()) input = (input.trim() + " [Attached file: $rel]").trim()
+            if (rel.isNotBlank() && rel !in pendingFiles) pendingFiles.add(rel)
         }
+    }
+
+    val buildOutgoingWithAttachments: (String) -> String = { raw ->
+        val imgTags = pendingImages.joinToString(" ") { "[Attached image: $it]" }
+        val fileTags = pendingFiles.joinToString(" ") { "[Attached file: $it]" }
+        val body = formatOutgoingPrompt(raw)
+        listOf(imgTags, fileTags, body).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     val showScrollDown by remember {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             messages.isNotEmpty() && lastVisible < messages.lastIndex
+        }
+    }
+
+    // Jump straight to latest message whenever a session is opened
+    LaunchedEffect(session.id, workspaceRootPath) {
+        if (messages.isNotEmpty()) {
+            listState.scrollToItem(messages.lastIndex, 100_000)
         }
     }
 
@@ -484,8 +504,10 @@ fun ChatScreen(
                     }
                 }
 
-                // Running Mascot patrolling smoothly across the composer top edge (when busy)
-                if (showMascot) {
+                // Running Mascot patrolling smoothly across the composer top edge (hidden during overlays/keyboard)
+                @OptIn(ExperimentalLayoutApi::class)
+                val imeVisible = WindowInsets.isImeVisible
+                if (showMascot && pendingApproval == null && pendingQuestion == null && !imeVisible) {
                     val patrolTransition = rememberInfiniteTransition(label = "mascotPatrol")
                     val patrolX by patrolTransition.animateFloat(
                         initialValue = 0f,
@@ -690,6 +712,80 @@ fun ChatScreen(
                             vertical = if (isCompactPhone) 8.dp else 10.dp
                         )
                     ) {
+                    // Clean attachment chips (images & files) above the text input
+                    if (pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            pendingImages.forEach { rel ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = p.crimsonSoft,
+                                    border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Image, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            rel.substringAfterLast('/'),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = p.crimsonPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 120.dp)
+                                        )
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Remove image",
+                                            tint = p.crimsonPrimary,
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable { pendingImages.remove(rel) }
+                                        )
+                                    }
+                                }
+                            }
+                            pendingFiles.forEach { rel ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = p.cardElevated,
+                                    border = BorderStroke(1.dp, p.cardStroke)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = p.textSecondary, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            rel.substringAfterLast('/'),
+                                            fontSize = 11.5.sp,
+                                            color = p.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 120.dp)
+                                        )
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Remove file",
+                                            tint = p.textMuted,
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clickable { pendingFiles.remove(rel) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -737,43 +833,60 @@ fun ChatScreen(
                                     Icon(Icons.Rounded.Add, contentDescription = "Tools", tint = p.textPrimary, modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp))
                                 }
                             }
-                            DropdownMenu(
-                                expanded = showPlusTools,
+                        }
+
+                        if (showPlusTools) {
+                            ModalBottomSheet(
                                 onDismissRequest = { showPlusTools = false },
-                                containerColor = p.cardBg
+                                containerColor = p.bgCanvas,
+                                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                             ) {
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    text = { Text("Attach image", color = p.textPrimary) },
-                                    onClick = {
-                                        showPlusTools = false
-                                        imagePicker.launch("image/*")
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp)
+                                        .padding(bottom = 24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Attach & Quick Actions", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = p.textPrimary)
+                                    Spacer(Modifier.height(2.dp))
+                                    listOf(
+                                        Triple(Icons.Rounded.Image, "Attach image (Vision)") {
+                                            showPlusTools = false
+                                            imagePicker.launch("image/*")
+                                        },
+                                        Triple(Icons.Rounded.AttachFile, "Attach file / ZIP") {
+                                            showPlusTools = false
+                                            filePicker.launch(arrayOf("*/*"))
+                                        },
+                                        Triple(Icons.Rounded.ContentPaste, "Browse workspace files") {
+                                            showPlusTools = false
+                                            onOpenFiles()
+                                        },
+                                        Triple(Icons.Rounded.Terminal, "Linux terminal") {
+                                            showPlusTools = false
+                                            onOpenShell()
+                                        }
+                                    ).forEach { (icon, label, action) ->
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { action() },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = p.cardBg,
+                                            border = BorderStroke(1.dp, p.cardStroke)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Icon(icon, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(20.dp))
+                                                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = p.textPrimary)
+                                            }
+                                        }
                                     }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    text = { Text("Attach file / ZIP", color = p.textPrimary) },
-                                    onClick = {
-                                        showPlusTools = false
-                                        filePicker.launch(arrayOf("*/*"))
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    text = { Text("Browse workspace files", color = p.textPrimary) },
-                                    onClick = {
-                                        showPlusTools = false
-                                        onOpenFiles()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, tint = p.textPrimary, modifier = Modifier.size(18.dp)) },
-                                    text = { Text("Linux terminal", color = p.textPrimary) },
-                                    onClick = {
-                                        showPlusTools = false
-                                        onOpenShell()
-                                    }
-                                )
+                                }
                             }
                         }
 
@@ -843,7 +956,7 @@ fun ChatScreen(
                         }
 
                         // Send / Queue / Stop Button with tactile spring feedback & elevation
-                        val canSend = input.isNotBlank()
+                        val canSend = input.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
                         val willQueue = isBusy && canSend
                         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         Surface(
@@ -853,13 +966,17 @@ fun ChatScreen(
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                     when {
                                         willQueue -> {
-                                            queuedPrompts.add(formatOutgoingPrompt(input))
+                                            queuedPrompts.add(buildOutgoingWithAttachments(input))
                                             input = ""
+                                            pendingImages.clear()
+                                            pendingFiles.clear()
                                         }
                                         isBusy -> showStopConfirm = true
                                         canSend -> {
-                                            val prompt = formatOutgoingPrompt(input)
+                                            val prompt = buildOutgoingWithAttachments(input)
                                             input = ""
+                                            pendingImages.clear()
+                                            pendingFiles.clear()
                                             onSendPrompt(prompt)
                                         }
                                     }
@@ -1174,8 +1291,12 @@ private fun UserPillBubble(
             color = p.userBubbleBg,
             shadowElevation = 2.dp
         ) {
+            val cleanedDisplayText = text
+                .replace(Regex("\\[Attached image:[^\\]]+\\]\\s*"), "")
+                .trim()
+                .ifBlank { "Image attached" }
             Text(
-                text = text,
+                text = cleanedDisplayText,
                 color = p.userBubbleText,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
@@ -2072,11 +2193,11 @@ private fun ChatQuestionBanner(
             }
             Text(question.question, fontSize = 13.5.sp, color = p.textPrimary)
             if (question.options.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     question.options.forEach { opt ->
                         Surface(

@@ -109,6 +109,7 @@ fun SettingsScreen(
     dynamicColor: Boolean = false,
     accentPreset: AccentPreset,
     showMascot: Boolean,
+    fontScale: Float = 1.0f,
     autoApproveSafe: Boolean,
     doneVoiceEnabled: Boolean = true,
     permissionRules: List<PermissionRule> = emptyList(),
@@ -129,6 +130,7 @@ fun SettingsScreen(
     onToggleDynamicColor: (Boolean) -> Unit = {},
     onSelectAccentPreset: (AccentPreset) -> Unit,
     onToggleShowMascot: (Boolean) -> Unit,
+    onChangeFontScale: (Float) -> Unit = {},
     onToggleAutoApprove: (Boolean) -> Unit,
     onToggleDoneVoice: (Boolean) -> Unit = {},
     onTestVoice: () -> Unit = {},
@@ -312,6 +314,7 @@ fun SettingsScreen(
                 dynamicColor = dynamicColor,
                 accentPreset = accentPreset,
                 showMascot = showMascot,
+                fontScale = fontScale,
                 autoApproveSafe = autoApproveSafe,
                 doneVoiceEnabled = doneVoiceEnabled,
                 permissionRules = permissionRules,
@@ -328,6 +331,7 @@ fun SettingsScreen(
                 onToggleDynamicColor = onToggleDynamicColor,
                 onSelectAccentPreset = onSelectAccentPreset,
                 onToggleShowMascot = onToggleShowMascot,
+                onChangeFontScale = onChangeFontScale,
                 onToggleAutoApprove = onToggleAutoApprove,
                 onToggleDoneVoice = onToggleDoneVoice,
                 onTestVoice = onTestVoice,
@@ -420,6 +424,7 @@ private fun SettingsTopicSheetContent(
     dynamicColor: Boolean,
     accentPreset: AccentPreset,
     showMascot: Boolean,
+    fontScale: Float,
     autoApproveSafe: Boolean,
     doneVoiceEnabled: Boolean,
     permissionRules: List<PermissionRule>,
@@ -436,6 +441,7 @@ private fun SettingsTopicSheetContent(
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectAccentPreset: (AccentPreset) -> Unit,
     onToggleShowMascot: (Boolean) -> Unit,
+    onChangeFontScale: (Float) -> Unit,
     onToggleAutoApprove: (Boolean) -> Unit,
     onToggleDoneVoice: (Boolean) -> Unit,
     onTestVoice: () -> Unit,
@@ -1146,6 +1152,66 @@ private fun SettingsTopicSheetContent(
                                     }
                                 }
                             }
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Font size", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                            Text(
+                                "${(fontScale * 100).toInt()}%",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.crimsonPrimary
+                            )
+                        }
+                        androidx.compose.material3.Slider(
+                            value = fontScale,
+                            onValueChange = { onChangeFontScale(it) },
+                            valueRange = 0.85f..1.30f,
+                            steps = 8,
+                            colors = androidx.compose.material3.SliderDefaults.colors(
+                                thumbColor = p.crimsonPrimary,
+                                activeTrackColor = p.crimsonPrimary,
+                                inactiveTrackColor = p.cardStroke
+                            )
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(0.90f to "Small", 1.00f to "Default", 1.12f to "Large", 1.25f to "XL").forEach { (sc, label) ->
+                                val selected = kotlin.math.abs(fontScale - sc) < 0.03f
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) p.crimsonSoft else p.cardElevated,
+                                    border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onChangeFontScale(sc) }
+                                ) {
+                                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) p.crimsonPrimary else p.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = p.cardElevated,
+                            border = BorderStroke(1.dp, p.dividerHairline),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Preview: Kobrix Code scales chat, editor labels, and settings cleanly.",
+                                fontSize = 13.5.sp,
+                                color = p.textSecondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
                         }
                         HorizontalDivider(color = p.dividerHairline)
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

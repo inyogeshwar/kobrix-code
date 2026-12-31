@@ -73,6 +73,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val dynamicColor by vm.dynamicColor.collectAsState()
     val accentPreset by vm.accentPreset.collectAsState()
     val showMascot by vm.showMascot.collectAsState()
+    val fontScale by vm.fontScale.collectAsState()
     val autoApproveSafe by vm.autoApproveSafe.collectAsState()
     val doneVoiceEnabled by vm.doneVoiceEnabled.collectAsState()
     val executionTarget by vm.executionTarget.collectAsState()
@@ -198,6 +199,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         dynamicColor = dynamicColor,
                         accentPreset = accentPreset,
                         showMascot = showMascot,
+                        fontScale = fontScale,
                         autoApproveSafe = autoApproveSafe,
                         doneVoiceEnabled = doneVoiceEnabled,
                         permissionRules = permissionRules,
@@ -218,6 +220,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onToggleDynamicColor = { vm.setDynamicColor(it) },
                         onSelectAccentPreset = { vm.setAccentPreset(it) },
                         onToggleShowMascot = { vm.setShowMascot(it) },
+                        onChangeFontScale = { vm.setFontScale(it) },
                         onToggleAutoApprove = { vm.setAutoApproveSafe(it) },
                         onToggleDoneVoice = { vm.setDoneVoiceEnabled(it) },
                         onTestVoice = { vm.testVoiceAlert() },

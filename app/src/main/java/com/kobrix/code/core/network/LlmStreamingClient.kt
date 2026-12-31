@@ -41,12 +41,18 @@ data class WireToolDef(
     val parametersSchema: JsonObject
 )
 
+data class WireImage(
+    val mimeType: String,
+    val base64Data: String
+)
+
 data class WireMessage(
     val role: String,
     val content: String? = null,
     val toolCalls: List<LlmToolCall> = emptyList(),
     val toolCallId: String? = null,
-    val toolName: String? = null
+    val toolName: String? = null,
+    val images: List<WireImage> = emptyList()
 )
 
 data class LlmTurnResult(
@@ -170,6 +176,22 @@ class LlmStreamingClient {
                                             put("function", buildJsonObject {
                                                 put("name", tc.name)
                                                 put("arguments", tc.argumentsJson)
+                                            })
+                                        })
+                                    }
+                                })
+                            }
+                            m.images.isNotEmpty() && m.role == "user" -> {
+                                put("content", buildJsonArray {
+                                    add(buildJsonObject {
+                                        put("type", "text")
+                                        put("text", m.content ?: "")
+                                    })
+                                    for (img in m.images) {
+                                        add(buildJsonObject {
+                                            put("type", "image_url")
+                                            put("image_url", buildJsonObject {
+                                                put("url", "data:${img.mimeType};base64,${img.base64Data}")
                                             })
                                         })
                                     }
@@ -362,6 +384,23 @@ class LlmStreamingClient {
                             })
                         }
                     }
+                    m.images.isNotEmpty() && m.role == "user" -> {
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("content", buildJsonArray {
+                                add(buildJsonObject {
+                                    put("type", "input_text")
+                                    put("text", m.content ?: "")
+                                })
+                                for (img in m.images) {
+                                    add(buildJsonObject {
+                                        put("type", "input_image")
+                                        put("image_url", "data:${img.mimeType};base64,${img.base64Data}")
+                                    })
+                                }
+                            })
+                        })
+                    }
                     else -> {
                         add(buildJsonObject {
                             put("role", m.role)
@@ -519,6 +558,26 @@ class LlmStreamingClient {
                                         put("input", runCatching { json.parseToJsonElement(tc.argumentsJson) }.getOrElse { buildJsonObject {} })
                                     })
                                 }
+                            })
+                        })
+                    } else if (m.images.isNotEmpty() && m.role == "user") {
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("content", buildJsonArray {
+                                for (img in m.images) {
+                                    add(buildJsonObject {
+                                        put("type", "image")
+                                        put("source", buildJsonObject {
+                                            put("type", "base64")
+                                            put("media_type", img.mimeType)
+                                            put("data", img.base64Data)
+                                        })
+                                    })
+                                }
+                                add(buildJsonObject {
+                                    put("type", "text")
+                                    put("text", m.content ?: "")
+                                })
                             })
                         })
                     } else {

@@ -103,6 +103,9 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val _showMascot = MutableStateFlow(repo.isShowMascot())
     val showMascot: StateFlow<Boolean> = _showMascot.asStateFlow()
 
+    private val _fontScale = MutableStateFlow(repo.getFontScale())
+    val fontScale: StateFlow<Float> = _fontScale.asStateFlow()
+
     private val _autoApproveSafe = MutableStateFlow(repo.isAutoApproveReadsAndSafe())
     val autoApproveSafe: StateFlow<Boolean> = _autoApproveSafe.asStateFlow()
 
@@ -389,6 +392,12 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     fun setShowMascot(show: Boolean) {
         _showMascot.value = show
         repo.setShowMascot(show)
+    }
+
+    fun setFontScale(scale: Float) {
+        val clamped = scale.coerceIn(0.85f, 1.30f)
+        _fontScale.value = clamped
+        repo.setFontScale(clamped)
     }
 
     fun recheckToolchains() {

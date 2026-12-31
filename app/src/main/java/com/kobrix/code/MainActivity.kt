@@ -21,12 +21,18 @@ class MainActivity : ComponentActivity() {
             val themeMode by vm.themeMode.collectAsState()
             val dynamicColor by vm.dynamicColor.collectAsState()
             val accentPreset by vm.accentPreset.collectAsState()
+            val fontScale by vm.fontScale.collectAsState()
             val isDark = when (themeMode) {
                 "dark" -> true
                 "light" -> false
                 else -> isSystemInDarkTheme()
             }
-            KobrixTheme(darkTheme = isDark, dynamicColor = dynamicColor, accentPreset = accentPreset) {
+            KobrixTheme(
+                darkTheme = isDark,
+                dynamicColor = dynamicColor,
+                accentPreset = accentPreset,
+                fontScale = fontScale
+            ) {
                 KobrixMainScaffold(vm = vm)
             }
         }

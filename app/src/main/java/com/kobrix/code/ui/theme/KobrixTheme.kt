@@ -5,7 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -19,6 +23,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -212,11 +218,13 @@ private val KobrixTypography = Typography(
     )
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KobrixTheme(
     darkTheme: Boolean = false,
     dynamicColor: Boolean = false,
     accentPreset: AccentPreset = AccentPreset.CRIMSON_ROSE,
+    fontScale: Float = 1.0f,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -274,7 +282,27 @@ fun KobrixTheme(
         )
     }
 
-    CompositionLocalProvider(LocalKobrixPalette provides palette) {
+    val baseDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = baseDensity.density,
+        fontScale = (baseDensity.fontScale * fontScale).coerceIn(0.8f, 1.5f)
+    )
+    // Subtle brand-tinted press feedback instead of harsh white flash on buttons/cards
+    val rippleConfig = RippleConfiguration(
+        color = if (darkTheme) palette.crimsonPrimary.copy(alpha = 0.28f) else palette.textPrimary.copy(alpha = 0.14f),
+        rippleAlpha = RippleAlpha(
+            draggedAlpha = 0.08f,
+            focusedAlpha = 0.06f,
+            hoveredAlpha = 0.04f,
+            pressedAlpha = 0.07f
+        )
+    )
+
+    CompositionLocalProvider(
+        LocalKobrixPalette provides palette,
+        LocalDensity provides scaledDensity,
+        LocalRippleConfiguration provides rippleConfig
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = KobrixTypography,

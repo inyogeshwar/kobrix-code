@@ -223,6 +223,12 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putBoolean("show_mascot", show).apply()
     }
 
+    fun getFontScale(): Float = prefs.getFloat("app_font_scale", 1.0f).coerceIn(0.85f, 1.30f)
+
+    fun setFontScale(scale: Float) {
+        prefs.edit().putFloat("app_font_scale", scale.coerceIn(0.85f, 1.30f)).apply()
+    }
+
     fun isAutoApproveReadsAndSafe(): Boolean = prefs.getBoolean("auto_approve_safe", true)
 
     fun setAutoApproveReadsAndSafe(value: Boolean) {

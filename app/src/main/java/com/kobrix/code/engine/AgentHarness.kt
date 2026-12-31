@@ -1,6 +1,10 @@
 package com.kobrix.code.engine
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import com.kobrix.code.core.model.AgentMode
 import com.kobrix.code.core.model.AgentStepItem
 import com.kobrix.code.core.model.AgentStepStatus
@@ -18,6 +22,7 @@ import com.kobrix.code.core.model.ToolExecutionItem
 import com.kobrix.code.core.model.ToolStatus
 import com.kobrix.code.core.network.LlmStreamEvent
 import com.kobrix.code.core.network.LlmStreamingClient
+import com.kobrix.code.core.network.WireImage
 import com.kobrix.code.core.network.WireMessage
 import com.kobrix.code.core.network.WireToolDef
 import com.kobrix.code.core.storage.ProviderCatalogRepository
@@ -266,7 +271,12 @@ class AgentHarness(
         val apiKey = repo.getApiKey(provider.id)
         val baseOverride = repo.getCustomBaseUrl(provider.id)
 
-        wireHistory.add(WireMessage(role = "user", content = safePrompt))
+        val encodedImages = extractWireImages(safePrompt)
+        val promptForModel = if (encodedImages.isNotEmpty()) {
+            val cleanPrompt = safePrompt.replace(Regex("\\[Attached image:[^\\]]+\\]\\s*"), "").trim()
+            if (cleanPrompt.isNotBlank()) cleanPrompt else "Describe and analyze the attached image(s)."
+        } else safePrompt
+        wireHistory.add(WireMessage(role = "user", content = promptForModel, images = encodedImages))
 
         val customEntry = repo.loadConfiguredProviders().firstOrNull { it.id == provider.id }
         val isLocalOrCustom = provider.id in listOf("ollama", "lmstudio") ||
@@ -365,7 +375,8 @@ class AgentHarness(
                     val now = System.currentTimeMillis()
                     if (!force && now - lastFlushMs < 55L) return
                     lastFlushMs = now
-                    val fullText = baseText.toString() + turnText.toString()
+                    val sep = if (baseText.isNotEmpty() && turnText.isNotEmpty() && !baseText.endsWith('\n') && !turnText.startsWith('\n')) "\n\n" else ""
+                    val fullText = baseText.toString() + sep + turnText.toString()
                     val fullThink = baseThink.toString() + turnThink.toString()
                     updateAssistantMsg(assistantMsgId) {
                         it.copy(
@@ -445,7 +456,12 @@ class AgentHarness(
                 }
 
                 flushStreamingUi(force = true)
-                baseText.append(turn.assistantText)
+                if (turn.assistantText.isNotEmpty()) {
+                    if (baseText.isNotEmpty() && !baseText.endsWith('\n') && !turn.assistantText.startsWith('\n')) {
+                        baseText.append("\n\n")
+                    }
+                    baseText.append(turn.assistantText)
+                }
                 baseThink.append(turn.thinkingText)
 
                 wireHistory.add(
@@ -1648,5 +1664,38 @@ class AgentHarness(
             WireToolDef("start_background", "Start a long-running background server/watcher/build and return its task_id", schema("command" to "Command to run in background", "label" to "Short label", required = listOf("command"))),
             WireToolDef("stop_task", "Stop a running background task by task_id", schema("task_id" to "Background task ID", required = listOf("task_id")))
         )
+    }
+
+    private fun extractWireImages(prompt: String): List<WireImage> {
+        val regex = Regex("\\[Attached image:\\s*([^\\]]+?)\\]")
+        val matches = regex.findAll(prompt).map { it.groupValues[1].trim() }.distinct().take(4).toList()
+        if (matches.isEmpty()) return emptyList()
+        return matches.mapNotNull { relPath ->
+            runCatching {
+                val file = workspace.resolveSafe(relPath)
+                if (!file.exists() || !file.isFile) return@mapNotNull null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                val maxDim = 1536
+                var sample = 1
+                while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bmp = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return@mapNotNull null
+                val out = ByteArrayOutputStream()
+                val isPng = file.extension.equals("png", ignoreCase = true)
+                val mime = if (isPng && bmp.byteCount < 900_000) {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    "image/png"
+                } else {
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    "image/jpeg"
+                }
+                if (!bmp.isRecycled) bmp.recycle()
+                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                WireImage(mimeType = mime, base64Data = b64)
+            }.getOrNull()
+        }
     }
 }
