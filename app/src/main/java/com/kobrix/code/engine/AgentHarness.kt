@@ -32,6 +32,7 @@ import com.kobrix.code.engine.core.BackgroundTaskManager
 import com.kobrix.code.engine.core.DoneVoice
 import com.kobrix.code.engine.core.EditHistoryManager
 import com.kobrix.code.engine.core.FileSnapshot
+import com.kobrix.code.engine.core.KobrixWebEngine
 import com.kobrix.code.engine.core.MemoryCategory
 import com.kobrix.code.engine.core.MemoryEngine
 import com.kobrix.code.engine.core.PatchApplier
@@ -507,7 +508,7 @@ class AgentHarness(
 
                 val parallelizable = setOf(
                     "list_files", "find_files", "read_file", "batch_read", "grep_search", "project_map",
-                    "load_skill", "read_memory", "web_fetch", "mcp_call", "task_output", "list_tasks",
+                    "load_skill", "read_memory", "web_search", "web_fetch", "browser_read", "mcp_call", "task_output", "list_tasks",
                     "invoke_subagent", "manage_subagents", "update_focus", "update_steps"
                 )
 
@@ -1114,15 +1115,53 @@ class AgentHarness(
                     val res = mcpClient.callTool(srv, toolName, toolArgs).getOrThrow()
                     Triple(res, ToolStatus.SUCCESS, null)
                 }
+                "web_search" -> {
+                    val q = str("query").trim()
+                    val domain = str("domain").trim().ifBlank { null }
+                    val limit = (intVal("max_results") ?: 6).coerceIn(1, 10)
+                    val hits = KobrixWebEngine.webSearch(q, maxResults = limit, domain = domain)
+                    if (hits.isEmpty()) {
+                        Triple("No web results found for: $q", ToolStatus.SUCCESS, null)
+                    } else {
+                        val md = hits.mapIndexed { i, h ->
+                            "${i + 1}. **${h.title}** (${h.source})\n   ${h.url}" +
+                                if (h.snippet.isNotBlank()) "\n   ${h.snippet}" else ""
+                        }.joinToString("\n\n")
+                        Triple(md, ToolStatus.SUCCESS, null)
+                    }
+                }
                 "web_fetch" -> {
                     val url = str("url").trim()
+                    val maxChars = (intVal("max_chars") ?: 12_000).coerceIn(1_000, 32_000)
                     require(url.startsWith("http://") || url.startsWith("https://")) { "URL must start with http:// or https://" }
-                    val summary = fetchAndSummarizeUrl(url)
+                    val summary = KobrixWebEngine.safeFetch(url, maxChars = maxChars)
                     Triple(summary, ToolStatus.SUCCESS, null)
+                }
+                "browser_read" -> {
+                    val maxChars = (intVal("max_chars") ?: 8_000).coerceIn(500, 24_000)
+                    val res = browser.executeAiAction(
+                        action = "read",
+                        url = "",
+                        refOrSelector = "",
+                        text = "",
+                        direction = "down",
+                        submit = false,
+                        promptMessage = ""
+                    )
+                    Triple(res.take(maxChars), ToolStatus.SUCCESS, null)
                 }
                 "browser" -> {
                     val action = str("action").ifBlank { "read" }
-                    val url = str("url")
+                    val rawUrl = str("url").trim()
+                    val url = if (action.equals("open", true) && rawUrl.isNotBlank() &&
+                        !rawUrl.startsWith("http://", true) &&
+                        !rawUrl.startsWith("https://", true) &&
+                        !rawUrl.startsWith("file://", true) &&
+                        !rawUrl.startsWith("/")
+                    ) {
+                        if (rawUrl.contains('.') && !rawUrl.contains(' ')) "https://$rawUrl"
+                        else "https://www.google.com/search?q=${java.net.URLEncoder.encode(rawUrl, "UTF-8")}"
+                    } else rawUrl
                     val selector = str("selector").ifBlank { str("ref") }
                     val text = str("text")
                     val direction = str("direction").ifBlank { "down" }
@@ -1616,7 +1655,9 @@ class AgentHarness(
             WireToolDef("read_memory", "Recall structured persistent project memory (supports optional query filter)", schema("query" to "Optional keywords to filter relevant memory entries")),
             WireToolDef("task_output", "Read recent log lines and status of a background task", schema("task_id" to "Background task ID", "tail_lines" to "Optional line count (default 80)", required = listOf("task_id"))),
             WireToolDef("list_tasks", "List running and completed background tasks", schema()),
-            WireToolDef("web_fetch", "Fetch a web page URL and extract structure, palette colors, stylesheets, and readable HTML/text", schema("url" to "Full http:// or https:// URL", required = listOf("url"))),
+            WireToolDef("web_search", "Free zero-key web search cascade (DuckDuckGo HTML -> Lite -> Bing -> Wikipedia). Optional domain filter.", schema("query" to "Search query", "domain" to "Optional site domain filter", "max_results" to "Max results 1-10 (default 6)", required = listOf("query"))),
+            WireToolDef("web_fetch", "SSRF-hardened HTTP fetch that converts a public http/https URL into clean readable text", schema("url" to "Full http:// or https:// URL", "max_chars" to "Optional char limit (default 12000)", required = listOf("url"))),
+            WireToolDef("browser_read", "Read the currently open in-app browser page snapshot (URL, title, visible text, and interactive elements)", schema("max_chars" to "Optional max chars (default 8000)")),
             WireToolDef(
                 "browser",
                 "Control the built-in interactive on-device WebView browser. Actions: open, read, click, type, scroll, desktop, screenshot, ask_user.",
