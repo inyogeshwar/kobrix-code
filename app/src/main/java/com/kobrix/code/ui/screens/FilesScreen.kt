@@ -94,11 +94,13 @@ fun FilesScreen(
     onNavigateUp: () -> Unit,
     onRefresh: () -> Unit,
     onCreateFile: (String) -> Unit,
+    onCreateFolder: (String) -> Unit = {},
     onOpenPreview: (String) -> Unit
 ) {
     val p = LocalKobrixPalette.current
     var showNewFileDialog by remember { mutableStateOf(false) }
     var newFileName by remember { mutableStateOf("") }
+    var createAsFolder by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<WorkspaceFileNode?>(null) }
 
@@ -512,10 +514,18 @@ fun FilesScreen(
                             }
                             if (!node.isDirectory) {
                                 Text("${node.sizeBytes} B", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textMuted)
-                                Spacer(Modifier.width(4.dp))
-                                IconButton(onClick = { pendingDelete = node }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = p.textMuted, modifier = Modifier.size(16.dp))
-                                }
+                                Spacer(Modifier.width(2.dp))
+                            }
+                            IconButton(
+                                onClick = { pendingDelete = node },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Delete,
+                                    contentDescription = if (node.isDirectory) "Delete folder" else "Delete file",
+                                    tint = p.crimsonPrimary.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -528,18 +538,74 @@ fun FilesScreen(
         AlertDialog(
             onDismissRequest = { showNewFileDialog = false },
             containerColor = p.cardBg,
-            title = { Text("Create File", fontWeight = FontWeight.Bold) },
+            title = { Text(if (createAsFolder) "Create Folder" else "Create File", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = newFileName,
-                    onValueChange = { newFileName = it },
-                    placeholder = { Text("e.g., AGENTS.md, DESIGN.md, main.py") },
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to "File", true to "Folder").forEach { (isFolder, label) ->
+                            val selected = createAsFolder == isFolder
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { createAsFolder = isFolder }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        label,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) p.crimsonPrimary else p.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newFileName,
+                        onValueChange = { newFileName = it },
+                        placeholder = {
+                            Text(
+                                if (createAsFolder) "e.g., src/components/ui"
+                                else "e.g., main.py, src/App.tsx, AGENTS.md",
+                                fontSize = 12.5.sp
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!createAsFolder) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(".kt", ".py", ".js", ".ts", ".tsx", ".html", ".css", ".json", ".md", ".sql", ".sh").forEach { ext ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = p.cardElevated,
+                                    border = BorderStroke(1.dp, p.cardStroke),
+                                    modifier = Modifier.clickable {
+                                        val base = newFileName.trim().substringBeforeLast('.', newFileName.trim()).ifBlank { "file" }
+                                        newFileName = base + ext
+                                    }
+                                ) {
+                                    Text(ext, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = p.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                }
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onCreateFile(newFileName)
+                    val trimmed = newFileName.trim()
+                    if (trimmed.isNotEmpty()) {
+                        if (createAsFolder) onCreateFolder(trimmed) else onCreateFile(trimmed)
+                    }
                     newFileName = ""
                     showNewFileDialog = false
                 }) { Text("Create", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
@@ -554,11 +620,15 @@ fun FilesScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = p.cardBg,
-            title = { Text("Delete file?", fontWeight = FontWeight.Bold) },
+            title = { Text(if (node.isDirectory) "Delete folder & contents?" else "Delete file?", fontWeight = FontWeight.Bold) },
             text = { Text(node.relativePath, fontFamily = FontFamily.Monospace, fontSize = 12.sp) },
             confirmButton = {
                 TextButton(onClick = {
-                    openTabs.remove(node.relativePath)
+                    if (node.isDirectory) {
+                        openTabs.removeAll { it == node.relativePath || it.startsWith("${node.relativePath}/") }
+                    } else {
+                        openTabs.remove(node.relativePath)
+                    }
                     onDeleteFile(node.relativePath)
                     pendingDelete = null
                 }) { Text("Delete", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }

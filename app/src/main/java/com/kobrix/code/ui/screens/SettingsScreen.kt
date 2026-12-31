@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1302,13 +1304,35 @@ private fun SettingsTopicSheetContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    var avatarBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+                                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            avatarBitmap = runCatching {
+                                                java.net.URL("https://github.com/inyogeshwar.png?size=160").openStream().use { s ->
+                                                    android.graphics.BitmapFactory.decodeStream(s)
+                                                }
+                                            }.getOrNull()
+                                        }
+                                    }
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(36.dp)
                                             .background(p.crimsonPrimary.copy(alpha = 0.14f), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Rounded.Person, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                        val bmp = avatarBitmap
+                                        if (bmp != null) {
+                                            androidx.compose.foundation.Image(
+                                                bitmap = bmp.asImageBitmap(),
+                                                contentDescription = "Yogeshwar",
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                            )
+                                        } else {
+                                            Icon(Icons.Rounded.Person, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Created by Yogeshwar", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)

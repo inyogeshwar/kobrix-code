@@ -1311,8 +1311,28 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteWorkspaceFile(relativePath: String) {
         if (_executionTarget.value != ExecutionTarget.REMOTE_SSH) {
-            runCatching { workspace.deleteWithCheckpoint("del_${System.currentTimeMillis()}", relativePath) }
+            runCatching {
+                val target = workspace.resolveSafe(relativePath)
+                if (target.isDirectory) {
+                    target.deleteRecursively()
+                } else {
+                    workspace.deleteWithCheckpoint("del_${System.currentTimeMillis()}", relativePath)
+                }
+            }
             if (_openedFilePath.value == relativePath) _openedFilePath.value = null
+            refreshFiles()
+        }
+    }
+
+    fun createNewFolder(name: String) {
+        val clean = name.trim().trim('/').replace('\\', '/')
+        if (clean.isEmpty()) return
+        val targetPath = if (_currentFolder.value.isBlank()) clean else "${_currentFolder.value}/$clean"
+        if (_executionTarget.value != ExecutionTarget.REMOTE_SSH) {
+            runCatching {
+                val dir = workspace.resolveSafe(targetPath)
+                dir.mkdirs()
+            }
             refreshFiles()
         }
     }

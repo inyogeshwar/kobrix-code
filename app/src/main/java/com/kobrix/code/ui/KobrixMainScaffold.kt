@@ -182,6 +182,11 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onSendPrompt = { vm.sendPrompt(it) },
                         onStop = { vm.stopAgent() },
                         onApprove = { vm.resolveApproval(it) },
+                        onAlwaysAllow = {
+                            vm.setAutoApproveSafe(true)
+                            vm.addPermissionRule("*", "allow", "*")
+                            vm.resolveApproval(true)
+                        },
                         onAnswerQuestion = { vm.resolveQuestion(it) },
                         onRevertDiff = { execId, path -> vm.revertDiff(execId, path) },
                         onOpenPreview = { vm.openPreview(it) },
@@ -316,6 +321,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                                 onNavigateUp = { vm.navigateUpFolder() },
                                 onRefresh = { vm.refreshFiles() },
                                 onCreateFile = { vm.createNewFile(it) },
+                                onCreateFolder = { vm.createNewFolder(it) },
                                 onOpenPreview = { vm.openPreview(it) }
                             )
                         }

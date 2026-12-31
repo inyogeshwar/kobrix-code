@@ -166,6 +166,7 @@ fun ChatScreen(
     onSendPrompt: (String) -> Unit,
     onStop: () -> Unit,
     onApprove: (Boolean) -> Unit,
+    onAlwaysAllow: () -> Unit = { onApprove(true) },
     onAnswerQuestion: (String) -> Unit = {},
     onRevertDiff: (String, String) -> Unit,
     onOpenPreview: (String) -> Unit,
@@ -566,6 +567,7 @@ fun ChatScreen(
                 ChatApprovalBanner(
                     approval = pendingApproval,
                     onApprove = { onApprove(true) },
+                    onAlwaysAllow = onAlwaysAllow,
                     onDeny = { onApprove(false) }
                 )
             }
@@ -2134,6 +2136,7 @@ private fun GeneralToolTimelineCard(
 private fun ChatApprovalBanner(
     approval: PendingApproval,
     onApprove: () -> Unit,
+    onAlwaysAllow: () -> Unit = onApprove,
     onDeny: () -> Unit
 ) {
     val p = LocalKobrixPalette.current
@@ -2151,19 +2154,53 @@ private fun ChatApprovalBanner(
                 Spacer(Modifier.width(8.dp))
                 Text("Permission required · ${approval.toolName}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = p.textPrimary)
             }
-            Spacer(Modifier.height(4.dp))
-            Text(approval.commandOrPath, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = p.textSecondary)
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = p.cardElevated,
+                border = BorderStroke(1.dp, p.dividerHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 120.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        approval.commandOrPath,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = p.textSecondary
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onDeny, modifier = Modifier.weight(1f)) {
-                    Text("Deny", color = p.textPrimary)
+                OutlinedButton(
+                    onClick = onDeny,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Text("Deny", fontSize = 12.5.sp, color = p.textPrimary, maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onAlwaysAllow,
+                    modifier = Modifier.weight(1.25f),
+                    border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.6f)),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Text("Always Allow", fontSize = 12.sp, color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = onApprove,
                     modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
                 ) {
-                    Text("Allow", color = Color.White)
+                    Text("Allow", fontSize = 12.5.sp, color = Color.White, maxLines = 1, softWrap = false)
                 }
             }
         }
