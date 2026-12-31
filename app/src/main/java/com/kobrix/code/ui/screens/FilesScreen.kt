@@ -3,7 +3,9 @@ package com.kobrix.code.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,6 +121,7 @@ fun FilesScreen(
         var editMode by remember(openedFilePath) { mutableStateOf(false) }
         var draft by remember(openedFilePath, openedFileContent) { mutableStateOf(openedFileContent) }
         var savedNotice by remember(openedFilePath) { mutableStateOf(false) }
+        var codeFontSize by remember { mutableStateOf(12.5f) }
         val isDirty = draft != openedFileContent
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -262,6 +265,30 @@ fun FilesScreen(
                             }
                         }
                     }
+                    if (!isMedia) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = p.cardElevated,
+                                border = BorderStroke(1.dp, p.dividerHairline),
+                                modifier = Modifier.clickable { codeFontSize = (codeFontSize - 1.5f).coerceAtLeast(8.5f) }
+                            ) {
+                                Text("A-", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = p.cardElevated,
+                                border = BorderStroke(1.dp, p.dividerHairline),
+                                modifier = Modifier.clickable { codeFontSize = (codeFontSize + 1.5f).coerceAtMost(26f) }
+                            ) {
+                                Text("A+", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     if (openedFilePath.endsWith(".html", ignoreCase = true) || openedFilePath.endsWith(".htm", ignoreCase = true)) {
                         IconButton(onClick = { onOpenPreview(openedFilePath) }) {
                             Icon(Icons.Rounded.OpenInBrowser, contentDescription = "Live Preview", tint = p.emeraldBadge)
@@ -290,6 +317,13 @@ fun FilesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color(0xFF14161D))
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, _, zoom, _ ->
+                                if (zoom != 1f) {
+                                    codeFontSize = (codeFontSize * zoom).coerceIn(8.5f, 26f)
+                                }
+                            }
+                        }
                         .verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState())
                         .padding(12.dp)
@@ -300,8 +334,8 @@ fun FilesScreen(
                                 Text(
                                     idx.toString().padStart(4, ' '),
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 19.sp,
+                                    fontSize = codeFontSize.sp,
+                                    lineHeight = (codeFontSize * 1.5f).sp,
                                     color = Color(0xFF64748B)
                                 )
                             }
@@ -315,8 +349,8 @@ fun FilesScreen(
                             },
                             textStyle = TextStyle(
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 12.5.sp,
-                                lineHeight = 19.sp,
+                                fontSize = codeFontSize.sp,
+                                lineHeight = (codeFontSize * 1.5f).sp,
                                 color = Color(0xFFF1F5F9)
                             ),
                             cursorBrush = SolidColor(p.crimsonBright),
@@ -344,6 +378,13 @@ fun FilesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color(0xFF14161D))
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, _, zoom, _ ->
+                                if (zoom != 1f) {
+                                    codeFontSize = (codeFontSize * zoom).coerceIn(8.5f, 26f)
+                                }
+                            }
+                        }
                         .verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState())
                         .padding(12.dp)
@@ -355,8 +396,8 @@ fun FilesScreen(
                                 Text(
                                     idx.toString().padStart(4, ' '),
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
+                                    fontSize = codeFontSize.sp,
+                                    lineHeight = (codeFontSize * 1.5f).sp,
                                     color = Color(0xFF64748B)
                                 )
                             }
@@ -365,8 +406,8 @@ fun FilesScreen(
                         Text(
                             text = highlighted,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
+                            fontSize = codeFontSize.sp,
+                            lineHeight = (codeFontSize * 1.5f).sp,
                             color = Color(0xFFEAECEF)
                         )
                     }

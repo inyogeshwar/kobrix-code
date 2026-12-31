@@ -3,7 +3,10 @@ package com.kobrix.code.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +60,9 @@ fun ShellScreen(
     onRunCommand: (String) -> Unit
 ) {
     val p = LocalKobrixPalette.current
+    val clipboard = LocalClipboardManager.current
     var cmd by remember { mutableStateOf("") }
+    var termFontSize by remember { mutableStateOf(12.2f) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(lines.size) {
@@ -94,13 +99,31 @@ fun ShellScreen(
                     Text("Kobrix Terminal", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFFF4F4F6))
                     Text("${lines.size} lines · shell ready", fontSize = 11.sp, color = Color(0xFF9CA3AF), fontFamily = FontFamily.Monospace)
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFF232630),
-                    border = BorderStroke(1.dp, p.darkTerminalBorder),
-                    modifier = Modifier.clickable { onRunCommand("clear") }
-                ) {
-                    Text("Clear", fontSize = 11.5.sp, color = Color(0xFFD1D5DB), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF232630),
+                        border = BorderStroke(1.dp, p.darkTerminalBorder),
+                        modifier = Modifier.clickable { termFontSize = (termFontSize - 1.5f).coerceAtLeast(8.5f) }
+                    ) {
+                        Text("A-", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD1D5DB), modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF232630),
+                        border = BorderStroke(1.dp, p.darkTerminalBorder),
+                        modifier = Modifier.clickable { termFontSize = (termFontSize + 1.5f).coerceAtMost(24f) }
+                    ) {
+                        Text("A+", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFD1D5DB), modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp))
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF232630),
+                        border = BorderStroke(1.dp, p.darkTerminalBorder),
+                        modifier = Modifier.clickable { onRunCommand("clear") }
+                    ) {
+                        Text("Clear", fontSize = 11.5.sp, color = Color(0xFFD1D5DB), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
                 }
             }
         }
@@ -109,7 +132,14 @@ fun ShellScreen(
             state = listState,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom != 1f) {
+                            termFontSize = (termFontSize * zoom).coerceIn(8.5f, 24f)
+                        }
+                    }
+                },
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -122,15 +152,15 @@ fun ShellScreen(
                 Text(
                     line.text,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.2.sp,
-                    lineHeight = 17.sp,
+                    fontSize = termFontSize.sp,
+                    lineHeight = (termFontSize * 1.42f).sp,
                     color = color
                 )
             }
         }
 
-        // Mobile Quick-Keys Bar
-        val quickTokens = listOf("ls -la", "pwd", "uname -a", "env", "clear", "|", "~/", "./")
+        // Mobile Quick-Keys Bar (with one-tap Clipboard Paste)
+        val quickTokens = listOf("Paste", "ls -la", "pwd", "uname -a", "env", "clear", "|", "~/", "./")
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -139,24 +169,29 @@ fun ShellScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             quickTokens.forEach { tok ->
+                val isPaste = tok == "Paste"
                 Surface(
                     modifier = Modifier.clickable {
-                        if (tok in listOf("ls -la", "pwd", "uname -a", "env", "clear")) {
-                            onRunCommand(tok)
-                        } else {
-                            cmd += tok
+                        when {
+                            isPaste -> {
+                                val clip = clipboard.getText()?.text.orEmpty()
+                                if (clip.isNotEmpty()) cmd += clip
+                            }
+                            tok in listOf("ls -la", "pwd", "uname -a", "env", "clear") -> onRunCommand(tok)
+                            else -> cmd += tok
                         }
                     },
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF1E2029),
-                    border = BorderStroke(1.dp, p.darkTerminalBorder)
+                    color = if (isPaste) p.crimsonSoft else Color(0xFF1E2029),
+                    border = BorderStroke(1.dp, if (isPaste) p.crimsonPrimary.copy(alpha = 0.5f) else p.darkTerminalBorder)
                 ) {
                     Text(
                         tok,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
-                        color = p.emeraldBadge
+                        fontWeight = if (isPaste) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isPaste) p.crimsonBright else p.emeraldBadge
                     )
                 }
             }
