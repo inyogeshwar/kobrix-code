@@ -543,7 +543,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         _configuredProviders.update { list -> listOf(entry) + list.filterNot { it.id == id } }
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
-        selectProviderAndModel(id, firstCsvModel)
+        selectProviderAndModel(id, _selectedModelId.value.ifBlank { firstCsvModel })
         if ((cleanUrl.startsWith("http://", true) || cleanUrl.startsWith("https://", true)) &&
             cleanUrl.removePrefix("https://").removePrefix("http://").isNotBlank()
         ) {
@@ -588,7 +588,9 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             toggleConfiguredProvider(spec.id, true)
         }
-        spec.models.firstOrNull()?.let { selectProviderAndModel(spec.id, it.id) }
+        if (_selectedProviderId.value.isBlank() || _selectedModelId.value.isBlank()) {
+            spec.models.firstOrNull()?.let { selectProviderAndModel(spec.id, it.id) }
+        }
     }
 
     fun fetchModelsForProvider(providerId: String) {
@@ -1329,15 +1331,35 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addMcpServer(name: String, url: String, description: String, authHeader: String = "") {
         val id = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "mcp-${System.currentTimeMillis()}" }
-        if (_mcpServers.value.any { it.id == id }) return
-        val updated = _mcpServers.value + McpServerConfig(
-            id = id,
-            name = name.trim(),
-            url = url.trim(),
-            description = description.trim().ifBlank { "Custom MCP server" },
-            enabled = true,
-            authHeader = authHeader.trim()
-        )
+        val rawAuth = authHeader.trim()
+        val normalizedAuth = when {
+            rawAuth.isBlank() -> ""
+            rawAuth.startsWith("Bearer ", ignoreCase = true) || rawAuth.startsWith("Basic ", ignoreCase = true) -> rawAuth
+            else -> "Bearer $rawAuth"
+        }
+        val existing = _mcpServers.value.firstOrNull { it.id == id }
+        val updated = if (existing != null) {
+            _mcpServers.value.map {
+                if (it.id == id) {
+                    it.copy(
+                        name = name.trim().ifBlank { it.name },
+                        url = url.trim().ifBlank { it.url },
+                        description = description.trim().ifBlank { it.description },
+                        authHeader = normalizedAuth,
+                        enabled = true
+                    )
+                } else it
+            }
+        } else {
+            _mcpServers.value + McpServerConfig(
+                id = id,
+                name = name.trim(),
+                url = url.trim(),
+                description = description.trim().ifBlank { "Custom MCP server" },
+                enabled = true,
+                authHeader = normalizedAuth
+            )
+        }
         _mcpServers.value = updated
         repo.saveMcpServers(updated)
     }

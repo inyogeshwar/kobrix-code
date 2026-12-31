@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -84,57 +85,71 @@ fun KobrixEmblem(
             }
         }
 
-        val scale = if (withRing) 0.44f else 0.72f
+        val scale = if (withRing) 0.50f else 0.78f
         val emblemW = w * scale
         val emblemH = h * scale
         val left = cx - emblemW / 2f
         val top = cy - emblemH / 2f
 
-        // Outer heavy geometric K-bracket emblem frame
-        val framePath = Path().apply {
-            moveTo(left + emblemW * 0.05f, top + emblemH * 0.14f)
-            lineTo(left + emblemW * 0.30f, top + emblemH * 0.02f)
-            lineTo(left + emblemW * 0.30f, top + emblemH * 0.62f)
-            lineTo(left + emblemW * 0.70f, top + emblemH * 0.62f)
-            lineTo(left + emblemW * 0.70f, top + emblemH * 0.02f)
-            lineTo(left + emblemW * 0.95f, top + emblemH * 0.14f)
-            lineTo(left + emblemW * 0.95f, top + emblemH * 0.74f)
-            lineTo(left + emblemW * 0.70f, top + emblemH * 0.96f)
-            lineTo(left + emblemW * 0.30f, top + emblemH * 0.96f)
-            lineTo(left + emblemW * 0.05f, top + emblemH * 0.74f)
-            close()
+        val inkColor = if (p.isDark) Color(0xFFF4F4F6) else Color(0xFF151518)
+        val strokeMain = Stroke(width = emblemW * 0.13f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val strokeAccent = Stroke(width = emblemW * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // Sharp coding emblem: < / >
+        val leftAngle = Path().apply {
+            moveTo(left + emblemW * 0.30f, top + emblemH * 0.24f)
+            lineTo(left + emblemW * 0.08f, cy)
+            lineTo(left + emblemW * 0.30f, top + emblemH * 0.76f)
         }
-        drawPath(
-            path = framePath,
-            color = if (p.isDark) Color(0xFFF4F4F6) else Color(0xFF151518)
-        )
+        drawPath(path = leftAngle, color = inkColor, style = strokeMain)
 
-        // Crimson </> code chevrons inside
-        val stroke = Stroke(width = emblemW * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val chevronColor = p.crimsonBright
-        val midY = top + emblemH * 0.28f
-
-        val leftChev = Path().apply {
-            moveTo(cx - emblemW * 0.13f, midY - emblemH * 0.12f)
-            lineTo(cx - emblemW * 0.24f, midY)
-            lineTo(cx - emblemW * 0.13f, midY + emblemH * 0.12f)
+        val rightAngle = Path().apply {
+            moveTo(left + emblemW * 0.70f, top + emblemH * 0.24f)
+            lineTo(left + emblemW * 0.92f, cy)
+            lineTo(left + emblemW * 0.70f, top + emblemH * 0.76f)
         }
-        drawPath(leftChev, color = chevronColor, style = stroke)
+        drawPath(path = rightAngle, color = inkColor, style = strokeMain)
 
-        val rightChev = Path().apply {
-            moveTo(cx + emblemW * 0.13f, midY - emblemH * 0.12f)
-            lineTo(cx + emblemW * 0.24f, midY)
-            lineTo(cx + emblemW * 0.13f, midY + emblemH * 0.12f)
-        }
-        drawPath(rightChev, color = chevronColor, style = stroke)
-
+        // Crimson diagonal slash
         drawLine(
-            color = chevronColor,
-            start = Offset(cx + emblemW * 0.04f, midY - emblemH * 0.14f),
-            end = Offset(cx - emblemW * 0.04f, midY + emblemH * 0.14f),
-            strokeWidth = emblemW * 0.10f,
+            color = p.crimsonBright,
+            start = Offset(cx + emblemW * 0.10f, top + emblemH * 0.16f),
+            end = Offset(cx - emblemW * 0.10f, top + emblemH * 0.84f),
+            strokeWidth = strokeAccent.width,
             cap = StrokeCap.Round
         )
+
+        // Signature crimson cursor dot
+        drawCircle(
+            color = p.crimsonPrimary,
+            radius = emblemW * 0.065f,
+            center = Offset(cx + emblemW * 0.14f, top + emblemH * 0.82f)
+        )
+    }
+}
+
+@Composable
+fun KobrixSpinningLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "kobrix_spin")
+    val angle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "kobrix_angle"
+    )
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { rotationZ = angle },
+        contentAlignment = Alignment.Center
+    ) {
+        KobrixEmblem(size = size, withRing = true, ringSweepProgress = 0.72f)
     }
 }
 

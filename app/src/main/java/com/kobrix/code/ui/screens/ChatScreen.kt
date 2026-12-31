@@ -432,7 +432,13 @@ fun ChatScreen(
                                     resolveInlineMediaFiles(workspaceRootPath, msg.text)
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    UserPillBubble(msg.text)
+                                    UserPillBubble(
+                                        text = msg.text,
+                                        onEditRecall = {
+                                            input = msg.text
+                                            composerFocused = true
+                                        }
+                                    )
                                     userMedia.forEach { file ->
                                         InlineMediaCard(file = file, modifier = Modifier.padding(start = 36.dp))
                                     }
@@ -1137,16 +1143,33 @@ private fun AgentOrchestrationStrip(
 }
 
 @Composable
-private fun UserPillBubble(text: String) {
+private fun UserPillBubble(
+    text: String,
+    onEditRecall: (() -> Unit)? = null
+) {
     val p = LocalKobrixPalette.current
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val maxBubbleWidth = (screenWidthDp * 0.78f).dp.coerceIn(220.dp, 520.dp)
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (onEditRecall != null) {
+            Icon(
+                Icons.Rounded.Code,
+                contentDescription = "Edit & resend",
+                tint = p.textMuted.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .size(16.dp)
+                    .clickable { onEditRecall() }
+            )
+        }
         Surface(
-            modifier = Modifier.widthIn(max = maxBubbleWidth),
+            modifier = Modifier
+                .widthIn(max = maxBubbleWidth)
+                .then(if (onEditRecall != null) Modifier.clickable { onEditRecall() } else Modifier),
             shape = RoundedCornerShape(22.dp),
             color = p.userBubbleBg,
             shadowElevation = 2.dp
@@ -1285,7 +1308,7 @@ private fun StreamingThinkingRow() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        KobrixEmblem(size = 26.dp, withRing = true)
+        com.kobrix.code.ui.components.KobrixSpinningLogo(size = 26.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             repeat(3) { idx ->
                 val active = phase.toInt() == idx

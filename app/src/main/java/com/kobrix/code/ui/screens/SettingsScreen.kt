@@ -468,6 +468,7 @@ private fun SettingsTopicSheetContent(
     val p = LocalKobrixPalette.current
     val context = LocalContext.current
     var showAddMcp by remember { mutableStateOf(false) }
+    var editingMcp by remember { mutableStateOf<McpServerConfig?>(null) }
     var showAddSkill by remember { mutableStateOf(false) }
     var showAddCommand by remember { mutableStateOf(false) }
     var showAddPermRule by remember { mutableStateOf(false) }
@@ -759,8 +760,37 @@ private fun SettingsTopicSheetContent(
                                         Switch(checked = srv.enabled, onCheckedChange = { onToggleMcp(srv.id) })
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(srv.lastStatus, fontSize = 11.5.sp, color = p.textMuted, modifier = Modifier.weight(1f))
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            srv.lastStatus,
+                                            fontSize = 11.5.sp,
+                                            color = if (srv.lastStatus.startsWith("Error", ignoreCase = true) || srv.lastStatus.contains("401")) p.crimsonPrimary else p.textMuted,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (srv.authHeader.isNotBlank()) p.emeraldBadge.copy(alpha = 0.14f) else p.crimsonSoft,
+                                            modifier = Modifier.clickable { editingMcp = srv }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Key,
+                                                    contentDescription = null,
+                                                    tint = if (srv.authHeader.isNotBlank()) p.emeraldBadge else p.crimsonPrimary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    if (srv.authHeader.isNotBlank()) "Edit Key" else "Add Key",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (srv.authHeader.isNotBlank()) p.emeraldBadge else p.crimsonPrimary
+                                                )
+                                            }
+                                        }
                                         TextButton(onClick = { onTestMcp(srv.id) }) {
                                             Text("Ping tools", color = p.crimsonPrimary, fontSize = 12.sp)
                                         }
@@ -1330,6 +1360,48 @@ private fun SettingsTopicSheetContent(
 
             SettingsDetailTopic.NONE -> Unit
         }
+    }
+
+    editingMcp?.let { srv ->
+        var editUrl by remember(srv.id) { mutableStateOf(srv.url) }
+        var editAuth by remember(srv.id) { mutableStateOf(srv.authHeader) }
+        AlertDialog(
+            onDismissRequest = { editingMcp = null },
+            containerColor = p.cardBg,
+            title = { Text("MCP API Key · ${srv.name}", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste your API key or token below. Raw tokens are automatically prefixed with Bearer.",
+                        fontSize = 11.5.sp,
+                        color = p.textMuted
+                    )
+                    OutlinedTextField(
+                        value = editUrl,
+                        onValueChange = { editUrl = it },
+                        label = { Text("HTTP Endpoint URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editAuth,
+                        onValueChange = { editAuth = it },
+                        label = { Text("API Key / Authorization Header") },
+                        placeholder = { Text("e.g. ntn_... or Bearer ...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onAddMcpWithAuth(srv.name, editUrl.trim().ifBlank { srv.url }, srv.description, editAuth.trim())
+                    editingMcp = null
+                    onTestMcp(srv.id)
+                }) { Text("Save & Ping", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { editingMcp = null }) { Text("Cancel") } }
+        )
     }
 
     if (showAddMcp) {

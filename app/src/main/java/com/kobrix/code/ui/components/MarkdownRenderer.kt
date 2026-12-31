@@ -218,6 +218,10 @@ private fun parseMarkdown(md: String): List<MdBlock> {
                 }
                 result.add(MdBlock.CodeBlock(lang, codeBuf.toString()))
             }
+            trimmed.startsWith("#### ") -> {
+                flushPara()
+                result.add(MdBlock.Heading(3, trimmed.removePrefix("#### ")))
+            }
             trimmed.startsWith("### ") -> {
                 flushPara()
                 result.add(MdBlock.Heading(3, trimmed.removePrefix("### ")))
@@ -252,7 +256,7 @@ private fun parseMarkdown(md: String): List<MdBlock> {
     return result
 }
 
-private val inlineTokenRegex = Regex("""(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)""")
+private val inlineTokenRegex = Regex("""(\[[^\]]+\]\([^)\s]+\)|`[^`]+`|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)""")
 
 private fun parseInlineMarkdown(text: String, palette: KobrixPalette): AnnotatedString = buildAnnotatedString {
     val inlineBg = if (palette.isDark) Color(0xFF262936) else Color(0xFFECEEF3)
@@ -263,6 +267,22 @@ private fun parseInlineMarkdown(text: String, palette: KobrixPalette): Annotated
         }
         val tok = m.value
         when {
+            tok.startsWith("[") && tok.contains("](") && tok.endsWith(")") -> {
+                val closeBracket = tok.indexOf("](")
+                val label = tok.substring(1, closeBracket)
+                val url = tok.substring(closeBracket + 2, tok.length - 1)
+                pushStyle(
+                    SpanStyle(
+                        color = palette.crimsonPrimary,
+                        fontWeight = FontWeight.Medium,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                    )
+                )
+                pushStringAnnotation(tag = "URL", annotation = url)
+                append(label)
+                pop()
+                pop()
+            }
             tok.startsWith("`") && tok.endsWith("`") -> {
                 val inner = tok.substring(1, tok.length - 1)
                 pushStyle(
@@ -279,6 +299,17 @@ private fun parseInlineMarkdown(text: String, palette: KobrixPalette): Annotated
             tok.startsWith("**") && tok.endsWith("**") -> {
                 val inner = tok.substring(2, tok.length - 2)
                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = palette.textPrimary))
+                append(inner)
+                pop()
+            }
+            tok.startsWith("~~") && tok.endsWith("~~") -> {
+                val inner = tok.substring(2, tok.length - 2)
+                pushStyle(
+                    SpanStyle(
+                        color = palette.textMuted,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough
+                    )
+                )
                 append(inner)
                 pop()
             }

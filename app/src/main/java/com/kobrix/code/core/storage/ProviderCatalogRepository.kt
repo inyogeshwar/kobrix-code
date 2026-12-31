@@ -168,14 +168,14 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.getString("selected_provider", "") ?: ""
 
     fun setSelectedProviderId(id: String) {
-        prefs.edit().putString("selected_provider", id).apply()
+        prefs.edit().putString("selected_provider", id).commit()
     }
 
     fun getSelectedModelId(): String =
         prefs.getString("selected_model", "") ?: ""
 
     fun setSelectedModelId(id: String) {
-        prefs.edit().putString("selected_model", id).apply()
+        prefs.edit().putString("selected_model", id).commit()
     }
 
     fun getReasoningEffort(): ReasoningEffort {
