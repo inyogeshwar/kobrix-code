@@ -103,17 +103,30 @@ class WorkspaceManager(private val context: Context) {
     fun readFile(relativePath: String): String {
         val f = resolveSafe(relativePath)
         require(f.exists() && f.isFile) { "File not found: $relativePath" }
+        if (!isLikelyTextFile(f)) {
+            return "[Binary file: ${f.name} (${f.length()} bytes)]"
+        }
+        if (f.length() > 2_000_000L) {
+            return f.inputStream().bufferedReader().use { r ->
+                val buf = CharArray(120_000)
+                val n = r.read(buf)
+                (if (n > 0) String(buf, 0, n) else "") + "\n\n[Truncated — file size ${f.length()} bytes]"
+            }
+        }
         return f.readText()
     }
 
     fun writeWithCheckpoint(checkpointId: String, relativePath: String, newContent: String): DiffStats {
         val f = resolveSafe(relativePath)
         val existed = f.exists()
-        val oldContent = if (existed) f.readText() else ""
-        saveCheckpoint(checkpointId, relativePath, existed, oldContent)
+        val canReadOld = existed && f.isFile && f.length() <= 512_000L && isLikelyTextFile(f)
+        val oldContent = if (canReadOld) f.readText() else ""
+        if (!existed || canReadOld) {
+            saveCheckpoint(checkpointId, relativePath, existed, oldContent)
+        }
         f.parentFile?.mkdirs()
         f.writeText(newContent)
-        return computeDiff(relativePath, oldContent, newContent, canRevert = true)
+        return computeDiff(relativePath, oldContent, newContent, canRevert = !existed || canReadOld)
     }
 
     fun editWithCheckpoint(

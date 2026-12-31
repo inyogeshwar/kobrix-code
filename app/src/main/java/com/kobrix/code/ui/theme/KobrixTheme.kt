@@ -287,21 +287,11 @@ fun KobrixTheme(
         density = baseDensity.density,
         fontScale = (baseDensity.fontScale * fontScale).coerceIn(0.8f, 1.5f)
     )
-    // Subtle brand-tinted press feedback instead of harsh white flash on buttons/cards
-    val rippleConfig = RippleConfiguration(
-        color = if (darkTheme) palette.crimsonPrimary.copy(alpha = 0.28f) else palette.textPrimary.copy(alpha = 0.14f),
-        rippleAlpha = RippleAlpha(
-            draggedAlpha = 0.08f,
-            focusedAlpha = 0.06f,
-            hoveredAlpha = 0.04f,
-            pressedAlpha = 0.07f
-        )
-    )
-
+    // Remove harsh grey rectangular tap/ripple shadow on every button, card, and pill
     CompositionLocalProvider(
         LocalKobrixPalette provides palette,
         LocalDensity provides scaledDensity,
-        LocalRippleConfiguration provides rippleConfig
+        LocalRippleConfiguration provides null
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
