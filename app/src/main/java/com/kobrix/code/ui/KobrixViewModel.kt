@@ -941,14 +941,25 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                     if (downloaded.isBlank()) error("Could not fetch SKILL.md or README.md from GitHub")
-                    val inferredName = raw
-                        .removeSuffix(".md")
-                        .removeSuffix(".git")
+                    val frontmatterName = Regex("(?m)^name:\\s*([^\\r\\n]+)").find(downloaded.take(400))
+                        ?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'')
+                    val urlPathWithoutFile = usedUrl.ifBlank { raw }
+                        .substringBefore('?')
                         .trimEnd('/')
-                        .substringAfterLast('/')
+                        .let { u ->
+                            if (u.endsWith("/SKILL.md", ignoreCase = true) || u.endsWith("/README.md", ignoreCase = true)) {
+                                u.substringBeforeLast('/')
+                            } else u
+                        }
+                    val inferredName = (frontmatterName?.takeIf { it.isNotBlank() }
+                        ?: urlPathWithoutFile
+                            .removeSuffix(".md")
+                            .removeSuffix(".git")
+                            .substringAfterLast('/'))
                         .ifBlank { "imported-skill" }
                         .lowercase()
                         .replace(Regex("[^a-z0-9_-]+"), "-")
+                        .trim('-')
                     KobrixWorkspaceLoader.saveWorkspaceSkill(
                         workspaceDir = workspace.activeDir(),
                         rawName = inferredName,

@@ -710,16 +710,20 @@ object KobrixWorkspaceLoader {
         val slug = rawName.lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-').ifBlank { "custom-skill" }
         val dir = File(workspaceDir, ".kobrix/skills/$slug").apply { mkdirs() }
         val file = File(dir, "SKILL.md")
-        file.writeText(
+        val trimmedBody = body.trim()
+        val finalContent = if (trimmedBody.startsWith("---")) {
+            trimmedBody
+        } else {
             """
             ---
             name: $slug
             description: ${description.ifBlank { "Custom Kobrix skill" }}
             ---
 
-            ${body.trim()}
+            $trimmedBody
             """.trimIndent()
-        )
+        }
+        file.writeText(finalContent)
         return file
     }
 
