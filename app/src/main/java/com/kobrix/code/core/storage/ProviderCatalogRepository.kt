@@ -562,6 +562,13 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putString("image_gen_model", model.trim().ifBlank { "gpt-image-1" }).apply()
     }
 
+    fun isImageGenEnabled(): Boolean =
+        prefs.getBoolean("image_gen_enabled", true)
+
+    fun setImageGenEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("image_gen_enabled", enabled).apply()
+    }
+
     fun removeVaultSecret(key: String) {
         prefs.edit().remove("vault_$key").apply()
     }

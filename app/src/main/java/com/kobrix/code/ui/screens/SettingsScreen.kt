@@ -14,6 +14,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
@@ -55,6 +59,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,7 +81,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -837,13 +847,13 @@ private fun SettingsTopicSheetContent(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 Icon(
-                                                    Icons.Rounded.Key,
-                                                    contentDescription = null,
+                                                    Icons.Rounded.Edit,
+                                                    contentDescription = "Edit MCP",
                                                     tint = if (srv.authHeader.isNotBlank()) p.emeraldBadge else p.crimsonPrimary,
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
-                                                    if (srv.authHeader.isNotBlank()) "Edit Key" else "Add Key",
+                                                    "Edit",
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = if (srv.authHeader.isNotBlank()) p.emeraldBadge else p.crimsonPrimary
@@ -851,7 +861,7 @@ private fun SettingsTopicSheetContent(
                                             }
                                         }
                                         TextButton(onClick = { onTestMcp(srv.id) }) {
-                                            Text("Ping tools", color = p.crimsonPrimary, fontSize = 12.sp)
+                                            Text("Test", color = p.crimsonPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                 }
@@ -1285,126 +1295,194 @@ private fun SettingsTopicSheetContent(
                 var exaKey by remember { mutableStateOf(repo.getSearchApiKey("exa")) }
                 var firecrawlKey by remember { mutableStateOf(repo.getSearchApiKey("firecrawl")) }
                 var braveKey by remember { mutableStateOf(repo.getSearchApiKey("brave")) }
+                var imgEnabled by remember { mutableStateOf(repo.isImageGenEnabled()) }
                 var imgBaseUrl by remember { mutableStateOf(repo.getImageGenBaseUrl()) }
                 var imgApiKey by remember { mutableStateOf(repo.getImageGenApiKey()) }
                 var imgModel by remember { mutableStateOf(repo.getImageGenModel()) }
+                var showKeys by remember { mutableStateOf(false) }
                 var savedBanner by remember { mutableStateOf<String?>(null) }
 
                 Text("Search & image APIs", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                Text(
-                    "Token Saver is active by default (browser_read: 3,500 chars · web_fetch: 5,000 chars). Optional API keys are stored encrypted on this device and auto-fall back to free search if unavailable.",
-                    fontSize = 12.5.sp,
-                    color = p.textMuted
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 540.dp)
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Token Saver is active by default (browser_read: 3,500 chars · web_fetch: 5,000 chars). Optional API keys are stored encrypted on this device and auto-fall back to free search if unavailable.",
+                        fontSize = 12.5.sp,
+                        color = p.textMuted
+                    )
 
-                Text("Preferred Search Engine", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                val modes = listOf("auto" to "Auto", "free" to "Free Only", "tavily" to "Tavily", "exa" to "Exa", "firecrawl" to "Firecrawl", "brave" to "Brave")
-                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    modes.forEach { (id, label) ->
-                        val selected = searchMode == id
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) p.crimsonSoft else p.cardBg,
-                            border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
-                            modifier = Modifier.clickable { searchMode = id }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            "Preferred Search Engine",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showKeys = !showKeys }) {
+                            Icon(
+                                if (showKeys) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (showKeys) "Hide keys" else "Show keys",
+                                tint = p.crimsonPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (showKeys) "Hide" else "Show keys", fontSize = 11.5.sp, color = p.crimsonPrimary)
+                        }
+                    }
+
+                    val modes = listOf("auto" to "Auto", "free" to "Free Only", "tavily" to "Tavily", "exa" to "Exa", "firecrawl" to "Firecrawl", "brave" to "Brave")
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        modes.forEach { (id, label) ->
+                            val selected = searchMode == id
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) p.crimsonSoft else p.cardBg,
+                                border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.clickable { searchMode = id }
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) p.crimsonPrimary else p.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    val keyVisual = if (showKeys) VisualTransformation.None else PasswordVisualTransformation()
+                    OutlinedTextField(
+                        value = tavilyKey,
+                        onValueChange = { tavilyKey = it },
+                        label = { Text("Tavily API Key (optional)") },
+                        singleLine = true,
+                        visualTransformation = keyVisual,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    OutlinedTextField(
+                        value = exaKey,
+                        onValueChange = { exaKey = it },
+                        label = { Text("Exa API Key (optional)") },
+                        singleLine = true,
+                        visualTransformation = keyVisual,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    OutlinedTextField(
+                        value = firecrawlKey,
+                        onValueChange = { firecrawlKey = it },
+                        label = { Text("Firecrawl API Key (optional)") },
+                        singleLine = true,
+                        visualTransformation = keyVisual,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    OutlinedTextField(
+                        value = braveKey,
+                        onValueChange = { braveKey = it },
+                        label = { Text("Brave Search API Key (optional)") },
+                        singleLine = true,
+                        visualTransformation = keyVisual,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+
+                    HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(vertical = 4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) p.crimsonPrimary else p.textPrimary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Image Generation (generate_image)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                Text(
+                                    if (imgEnabled) "Enabled · saves PNGs to <workspace>/generated/" else "Disabled · tool hidden from agent",
+                                    fontSize = 11.5.sp,
+                                    color = if (imgEnabled) p.emeraldBadge else p.textMuted
+                                )
+                            }
+                            Switch(
+                                checked = imgEnabled,
+                                onCheckedChange = {
+                                    imgEnabled = it
+                                    repo.setImageGenEnabled(it)
+                                }
                             )
                         }
                     }
-                }
 
-                OutlinedTextField(
-                    value = tavilyKey,
-                    onValueChange = { tavilyKey = it },
-                    label = { Text("Tavily API Key (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                OutlinedTextField(
-                    value = exaKey,
-                    onValueChange = { exaKey = it },
-                    label = { Text("Exa API Key (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                OutlinedTextField(
-                    value = firecrawlKey,
-                    onValueChange = { firecrawlKey = it },
-                    label = { Text("Firecrawl API Key (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                OutlinedTextField(
-                    value = braveKey,
-                    onValueChange = { braveKey = it },
-                    label = { Text("Brave Search API Key (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
+                    if (imgEnabled) {
+                        OutlinedTextField(
+                            value = imgBaseUrl,
+                            onValueChange = { imgBaseUrl = it },
+                            label = { Text("Image API Base URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        OutlinedTextField(
+                            value = imgModel,
+                            onValueChange = { imgModel = it },
+                            label = { Text("Image Model (e.g. gpt-image-1, dall-e-3)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        OutlinedTextField(
+                            value = imgApiKey,
+                            onValueChange = { imgApiKey = it },
+                            label = { Text("Image API Key") },
+                            singleLine = true,
+                            visualTransformation = keyVisual,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
 
-                HorizontalDivider(color = p.dividerHairline, modifier = Modifier.padding(vertical = 6.dp))
-                Text("Image Generation (generate_image)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                Text(
-                    "OpenAI-compatible POST /v1/images/generations. Generated PNGs save to <workspace>/generated/ and render inline inside chat.",
-                    fontSize = 12.sp,
-                    color = p.textMuted
-                )
-                OutlinedTextField(
-                    value = imgBaseUrl,
-                    onValueChange = { imgBaseUrl = it },
-                    label = { Text("Image API Base URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                OutlinedTextField(
-                    value = imgModel,
-                    onValueChange = { imgModel = it },
-                    label = { Text("Image Model (e.g. gpt-image-1, dall-e-3)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
-                OutlinedTextField(
-                    value = imgApiKey,
-                    onValueChange = { imgApiKey = it },
-                    label = { Text("Image API Key") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                )
+                    savedBanner?.let { msg ->
+                        Text(msg, fontSize = 12.sp, color = p.emeraldBadge, fontWeight = FontWeight.SemiBold)
+                    }
 
-                savedBanner?.let { msg ->
-                    Text(msg, fontSize = 12.sp, color = p.emeraldBadge, fontWeight = FontWeight.SemiBold)
-                }
-
-                Button(
-                    onClick = {
-                        repo.setSearchEngineMode(searchMode)
-                        repo.setSearchApiKey("tavily", tavilyKey)
-                        repo.setSearchApiKey("exa", exaKey)
-                        repo.setSearchApiKey("firecrawl", firecrawlKey)
-                        repo.setSearchApiKey("brave", braveKey)
-                        repo.setImageGenBaseUrl(imgBaseUrl)
-                        repo.setImageGenModel(imgModel)
-                        repo.setImageGenApiKey(imgApiKey)
-                        savedBanner = "Saved securely to encrypted device vault."
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                ) {
-                    Text("Save Search & Image Settings", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = {
+                            repo.setSearchEngineMode(searchMode)
+                            repo.setSearchApiKey("tavily", tavilyKey)
+                            repo.setSearchApiKey("exa", exaKey)
+                            repo.setSearchApiKey("firecrawl", firecrawlKey)
+                            repo.setSearchApiKey("brave", braveKey)
+                            repo.setImageGenEnabled(imgEnabled)
+                            repo.setImageGenBaseUrl(imgBaseUrl)
+                            repo.setImageGenModel(imgModel)
+                            repo.setImageGenApiKey(imgApiKey)
+                            savedBanner = "Saved securely to encrypted device vault."
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                    ) {
+                        Text("Save Search & Image Settings", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
             }
 
@@ -1634,18 +1712,31 @@ private fun SettingsTopicSheetContent(
     }
 
     editingMcp?.let { srv ->
+        val mcpScope = rememberCoroutineScope()
+        var editName by remember(srv.id) { mutableStateOf(srv.name) }
         var editUrl by remember(srv.id) { mutableStateOf(srv.url) }
         var editAuth by remember(srv.id) { mutableStateOf(srv.authHeader) }
+        var showEditKey by remember(srv.id) { mutableStateOf(false) }
+        var testStatus by remember(srv.id) { mutableStateOf<String?>(null) }
+        var testOk by remember(srv.id) { mutableStateOf<Boolean?>(null) }
+        var testing by remember(srv.id) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { editingMcp = null },
             containerColor = p.cardBg,
-            title = { Text("MCP API Key · ${srv.name}", fontWeight = FontWeight.Bold) },
+            title = { Text("Edit MCP · ${srv.name}", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Paste your API key or token below. Raw tokens are automatically prefixed with Bearer.",
+                        "Edit endpoint or API key (raw tokens auto-prefix with Bearer). Tap Test to verify before saving.",
                         fontSize = 11.5.sp,
                         color = p.textMuted
+                    )
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Server Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = editUrl,
@@ -1659,42 +1750,152 @@ private fun SettingsTopicSheetContent(
                         onValueChange = { editAuth = it },
                         label = { Text("API Key / Authorization Header") },
                         placeholder = { Text("e.g. ntn_... or Bearer ...") },
+                        visualTransformation = if (showEditKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showEditKey = !showEditKey }) {
+                                Icon(
+                                    if (showEditKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "Toggle key visibility",
+                                    tint = p.textMuted
+                                )
+                            }
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    testStatus?.let { statusMsg ->
+                        Text(
+                            statusMsg,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = when (testOk) {
+                                true -> p.emeraldBadge
+                                false -> p.crimsonPrimary
+                                null -> p.textMuted
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onAddMcpWithAuth(srv.name, editUrl.trim().ifBlank { srv.url }, srv.description, editAuth.trim())
-                    editingMcp = null
-                    onTestMcp(srv.id)
-                }) { Text("Save & Ping", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !testing && editUrl.isNotBlank(),
+                        onClick = {
+                            testing = true
+                            testOk = null
+                            testStatus = "Testing connection..."
+                            mcpScope.launch {
+                                val probe = srv.copy(
+                                    name = editName.trim().ifBlank { srv.name },
+                                    url = editUrl.trim().ifBlank { srv.url },
+                                    authHeader = editAuth.trim()
+                                )
+                                val res = com.kobrix.code.engine.McpClient().listTools(probe)
+                                testing = false
+                                res.onSuccess { tools ->
+                                    testOk = true
+                                    testStatus = "Connected · ${tools.size} tool(s) discovered"
+                                }.onFailure { err ->
+                                    testOk = false
+                                    testStatus = "Failed: ${err.message?.take(120) ?: "Unreachable"}"
+                                }
+                            }
+                        }
+                    ) { Text(if (testing) "Testing..." else "Test", color = p.emeraldBadge, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = {
+                        onAddMcpWithAuth(editName.trim().ifBlank { srv.name }, editUrl.trim().ifBlank { srv.url }, srv.description, editAuth.trim())
+                        editingMcp = null
+                        onTestMcp(srv.id)
+                    }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                }
             },
             dismissButton = { TextButton(onClick = { editingMcp = null }) { Text("Cancel") } }
         )
     }
 
     if (showAddMcp) {
+        val mcpScope = rememberCoroutineScope()
         var name by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("http://127.0.0.1:4096/mcp") }
         var auth by remember { mutableStateOf("") }
+        var showAddKey by remember { mutableStateOf(false) }
+        var testStatus by remember { mutableStateOf<String?>(null) }
+        var testOk by remember { mutableStateOf<Boolean?>(null) }
+        var testing by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showAddMcp = false },
             containerColor = p.cardBg,
             title = { Text("Add MCP Server", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("HTTP Endpoint URL") }, singleLine = true)
-                    OutlinedTextField(value = auth, onValueChange = { auth = it }, label = { Text("Authorization Header (optional, e.g. Bearer ...)") }, singleLine = true)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("HTTP Endpoint URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = auth,
+                        onValueChange = { auth = it },
+                        label = { Text("API Key / Auth Header (optional)") },
+                        visualTransformation = if (showAddKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showAddKey = !showAddKey }) {
+                                Icon(
+                                    if (showAddKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "Toggle key visibility",
+                                    tint = p.textMuted
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    testStatus?.let { statusMsg ->
+                        Text(
+                            statusMsg,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = when (testOk) {
+                                true -> p.emeraldBadge
+                                false -> p.crimsonPrimary
+                                null -> p.textMuted
+                            }
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (name.isNotBlank() && url.isNotBlank()) onAddMcpWithAuth(name, url, "Custom HTTP MCP", auth)
-                    showAddMcp = false
-                }) { Text("Save", color = p.crimsonPrimary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !testing && url.isNotBlank(),
+                        onClick = {
+                            testing = true
+                            testOk = null
+                            testStatus = "Testing connection..."
+                            mcpScope.launch {
+                                val probe = McpServerConfig(
+                                    id = "probe",
+                                    name = name.trim().ifBlank { "MCP" },
+                                    url = url.trim(),
+                                    description = "Custom HTTP MCP",
+                                    enabled = true,
+                                    authHeader = auth.trim()
+                                )
+                                val res = com.kobrix.code.engine.McpClient().listTools(probe)
+                                testing = false
+                                res.onSuccess { tools ->
+                                    testOk = true
+                                    testStatus = "Connected · ${tools.size} tool(s) discovered"
+                                }.onFailure { err ->
+                                    testOk = false
+                                    testStatus = "Failed: ${err.message?.take(120) ?: "Unreachable"}"
+                                }
+                            }
+                        }
+                    ) { Text(if (testing) "Testing..." else "Test", color = p.emeraldBadge, fontWeight = FontWeight.SemiBold) }
+                    TextButton(onClick = {
+                        if (name.isNotBlank() && url.isNotBlank()) onAddMcpWithAuth(name.trim(), url.trim(), "Custom HTTP MCP", auth.trim())
+                        showAddMcp = false
+                    }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                }
             },
             dismissButton = { TextButton(onClick = { showAddMcp = false }) { Text("Cancel") } }
         )

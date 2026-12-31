@@ -655,7 +655,7 @@ private fun parseInlineMarkdown(text: String, palette: KobrixPalette): Annotated
             tok.startsWith("**") && tok.endsWith("**") -> {
                 val inner = tok.substring(2, tok.length - 2)
                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = palette.textPrimary))
-                append(inner)
+                append(parseInlineMarkdown(inner, palette))
                 pop()
             }
             tok.startsWith("~~") && tok.endsWith("~~") -> {
@@ -666,13 +666,13 @@ private fun parseInlineMarkdown(text: String, palette: KobrixPalette): Annotated
                         textDecoration = TextDecoration.LineThrough
                     )
                 )
-                append(inner)
+                append(parseInlineMarkdown(inner, palette))
                 pop()
             }
             tok.startsWith("*") && tok.endsWith("*") -> {
                 val inner = tok.substring(1, tok.length - 1)
                 pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
-                append(inner)
+                append(parseInlineMarkdown(inner, palette))
                 pop()
             }
         }

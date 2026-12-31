@@ -1139,6 +1139,13 @@ class AgentHarness(
                     Triple(formatLiveClockContext(), ToolStatus.SUCCESS, null)
                 }
                 "generate_image" -> {
+                    if (!repo.isImageGenEnabled()) {
+                        return Triple(
+                            "Image generation is currently disabled. Enable it in Settings → Search & image APIs.",
+                            ToolStatus.ERROR,
+                            null
+                        )
+                    }
                     val imgPrompt = str("prompt").trim()
                     val imgSize = str("size").trim().ifBlank { "1024x1024" }
                     val imgFilename = str("filename").trim()
@@ -1776,7 +1783,7 @@ class AgentHarness(
             readTools.add(WireToolDef("manage_subagents", "List active subagents or cancel running ones", schema("action" to "list | kill | kill_all", "ids" to "Comma-separated IDs when action=kill", required = listOf("action"))))
         }
         if (mode == AgentMode.PLAN) return readTools
-        return readTools + listOf(
+        val writeTools = mutableListOf(
             WireToolDef("write_file", "Create or overwrite a file in the active workspace", schema("path" to "Relative path", "content" to "Full file content", required = listOf("path", "content"))),
             WireToolDef("scaffold_files", "Create or overwrite multiple files in one turn (ideal for scaffolding apps/games fast)", scaffoldSchema),
             WireToolDef("edit_file", "Apply single or atomic multi-hunk replacements to a file (includes smart line fallback)", editSchema),
@@ -1784,11 +1791,16 @@ class AgentHarness(
             WireToolDef("delete_file", "Delete a workspace file with undo checkpoint", schema("path" to "Relative path", required = listOf("path"))),
             WireToolDef("move_file", "Move or rename a workspace file with undo checkpoint", schema("from_path" to "Source path", "to_path" to "Destination path", required = listOf("from_path", "to_path"))),
             WireToolDef("verify_workspace", "Auto-detect project build/type/syntax checkers (Godot, Gradle, TS/Node, Python, Rust, Go) and run verification", schema()),
-            WireToolDef("generate_image", "Generate an image/logo using the user's configured OpenAI-compatible image API (Settings -> Search & image APIs) and save to <workspace>/generated/ for inline chat preview", schema("prompt" to "Detailed visual prompt", "size" to "Optional size e.g. 1024x1024, 1536x1024, 1024x1536", "filename" to "Optional output filename slug", required = listOf("prompt"))),
             WireToolDef("run_shell", "Run a shell command on-device (Ubuntu PRoot / sh) or Remote SSH with timeout", schema("command" to "Shell command to execute", "timeout_sec" to "Optional timeout seconds (default 90, max 300)", required = listOf("command"))),
             WireToolDef("start_background", "Start a long-running background server/watcher/build and return its task_id", schema("command" to "Command to run in background", "label" to "Short label", required = listOf("command"))),
             WireToolDef("stop_task", "Stop a running background task by task_id", schema("task_id" to "Background task ID", required = listOf("task_id")))
         )
+        if (repo.isImageGenEnabled()) {
+            writeTools.add(
+                WireToolDef("generate_image", "Generate an image/logo using the user's configured OpenAI-compatible image API (Settings -> Search & image APIs) and save to <workspace>/generated/ for inline chat preview", schema("prompt" to "Detailed visual prompt", "size" to "Optional size e.g. 1024x1024, 1536x1024, 1024x1536", "filename" to "Optional output filename slug", required = listOf("prompt")))
+            )
+        }
+        return readTools + writeTools
     }
 
     private fun extractWireImages(prompt: String): List<WireImage> {
