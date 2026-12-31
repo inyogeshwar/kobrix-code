@@ -55,16 +55,32 @@ object PermissionEngine {
         val unsafe = hasUnsafeShellConstruct(command)
         val parts = if (unsafe) splitCommandParts(command) else listOf(command.trim())
 
+        // 1. Always enforce DENY rules first (safety never bypassed).
+        for (rule in customRules) {
+            if (rule.tool != "*" && !rule.tool.equals("run_shell", true)) continue
+            if (rule.action.equals("deny", true)) {
+                if (parts.any { matchesWildcard(rule.pattern, it) } || matchesWildcard(rule.pattern, command)) {
+                    return PermissionDecision.DENY
+                }
+            }
+        }
+
+        // 2. If user explicitly granted "Always Allow" (rule `*` / `allow` / `*`), honor it even for chained commands.
+        val explicitAllowAll = customRules.any {
+            (it.tool == "*" || it.tool.equals("run_shell", true)) &&
+                it.action.equals("allow", true) &&
+                (it.pattern.isBlank() || it.pattern == "*" || it.pattern == "**")
+        }
+        if (explicitAllowAll) return PermissionDecision.ALLOW
+
+        // 3. Evaluate remaining specific allow/ask rules.
         for (rule in customRules) {
             if (rule.tool != "*" && !rule.tool.equals("run_shell", true)) continue
             when (rule.action.lowercase()) {
-                "deny" -> if (parts.any { matchesWildcard(rule.pattern, it) } || matchesWildcard(rule.pattern, command)) {
-                    return PermissionDecision.DENY
-                }
                 "allow" -> if (!unsafe && matchesWildcard(rule.pattern, command)) {
                     return PermissionDecision.ALLOW
                 }
-                else -> if (parts.any { matchesWildcard(rule.pattern, it) } || matchesWildcard(rule.pattern, command)) {
+                "ask" -> if (parts.any { matchesWildcard(rule.pattern, it) } || matchesWildcard(rule.pattern, command)) {
                     return PermissionDecision.ASK
                 }
             }
