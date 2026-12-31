@@ -342,9 +342,31 @@ class PRootSandboxManager(private val context: Context) {
             .onFailure { File(rootfsDir, "tmp").setExecutable(true, false) }
 
         val resolv = File(rootfsDir, "etc/resolv.conf")
-        if (Files.isSymbolicLink(resolv.toPath()) || !resolv.exists()) {
-            runCatching { Files.deleteIfExists(resolv.toPath()) }
-            resolv.writeText("nameserver 8.8.8.8\nnameserver 1.1.1.1\n")
+        runCatching { Files.deleteIfExists(resolv.toPath()) }
+        resolv.parentFile?.mkdirs()
+        val liveDns = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            cm?.getLinkProperties(cm.activeNetwork)?.dnsServers
+                ?.mapNotNull { it.hostAddress?.substringBefore('%') }
+                ?.filter { it.isNotBlank() && it != "127.0.0.1" && it != "127.0.0.53" && it != "::1" }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        val dnsList = (liveDns + listOf("8.8.8.8", "1.1.1.1", "8.8.4.4", "9.9.9.9")).distinct().take(6)
+        resolv.writeText(
+            dnsList.joinToString("\n") { "nameserver $it" } + "\noptions timeout:3 attempts:3\n"
+        )
+
+        val nsswitch = File(rootfsDir, "etc/nsswitch.conf")
+        if (nsswitch.exists() && !Files.isSymbolicLink(nsswitch.toPath())) {
+            val fixed = runCatching {
+                nsswitch.readLines().joinToString("\n") { line ->
+                    if (line.trimStart().startsWith("hosts:")) "hosts: files dns" else line
+                } + "\n"
+            }.getOrNull()
+            if (fixed != null) nsswitch.writeText(fixed)
+        } else {
+            runCatching { Files.deleteIfExists(nsswitch.toPath()) }
+            nsswitch.writeText("passwd: files\ngroup: files\nshadow: files\nhosts: files dns\n")
         }
 
         val hosts = File(rootfsDir, "etc/hosts")
@@ -356,6 +378,7 @@ class PRootSandboxManager(private val context: Context) {
         aptConf.writeText(
             """
             APT::Sandbox::User "root";
+            Acquire::ForceIPv4 "true";
             Acquire::Retries "3";
             Acquire::http::Timeout "30";
             Acquire::https::Timeout "30";
