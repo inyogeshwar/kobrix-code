@@ -28,8 +28,7 @@ data class BootstrapArchiveReport(
     val hasNode: Boolean,
     val hasPython: Boolean,
     val hasGit: Boolean,
-    val hasAgy: Boolean,
-    val hasOpenCode: Boolean
+    val hasTreeSitter: Boolean
 )
 
 /**
@@ -74,10 +73,7 @@ class BootstrapManager(private val context: Context) {
             if (File(prefixDir, "bin/node").exists()) append(" · node")
             if (File(prefixDir, "bin/python3").exists()) append(" · py3")
             if (File(prefixDir, "bin/git").exists()) append(" · git")
-            if (File(homeDir, ".local/bin/agy").exists()) append(" · agy")
-            if (File(prefixDir, "bin/opencode").exists() || File(homeDir, ".local/bin/opencode").exists()) {
-                append(" · opencode")
-            }
+            if (File(prefixDir, "bin/tree-sitter").exists()) append(" · tree-sitter")
         }
         else -> "Not installed (import bootrapz_*.zip or use Ubuntu PRoot)"
     }
@@ -93,8 +89,7 @@ class BootstrapManager(private val context: Context) {
             var hasNode = false
             var hasPython = false
             var hasGit = false
-            var hasAgy = false
-            var hasOpenCode = false
+            var hasTreeSitter = false
 
             ZipFile.builder().setFile(zipFile).get().use { zf ->
                 val it = zf.entries
@@ -106,8 +101,7 @@ class BootstrapManager(private val context: Context) {
                         name == "usr/bin/node" -> hasNode = true
                         name.startsWith("usr/bin/python3") -> hasPython = true
                         name == "usr/bin/git" -> hasGit = true
-                        name == "home/.local/bin/agy" -> hasAgy = true
-                        name == "usr/bin/opencode" || name == "home/.local/bin/opencode" -> hasOpenCode = true
+                        name == "usr/bin/tree-sitter" -> hasTreeSitter = true
                     }
                 }
             }
@@ -120,8 +114,7 @@ class BootstrapManager(private val context: Context) {
                 hasNode = hasNode,
                 hasPython = hasPython,
                 hasGit = hasGit,
-                hasAgy = hasAgy,
-                hasOpenCode = hasOpenCode
+                hasTreeSitter = hasTreeSitter
             )
         }
     }

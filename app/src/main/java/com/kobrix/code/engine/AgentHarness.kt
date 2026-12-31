@@ -1384,23 +1384,17 @@ class AgentHarness(
         modelId: String,
         effort: ReasoningEffort
     ): String = buildString {
-        val basePrompt = KobrixWorkspaceLoader.loadPromptAsset(context, "system.txt")
-        if (basePrompt.isNotBlank()) {
-            appendLine(basePrompt.trim())
-            appendLine()
-        } else {
-            appendLine("You are Kobrix AI, a phone-first autonomous coding agent running natively in Kobrix Code.")
-        }
+        val basePrompt = com.kobrix.code.engine.core.KobrixPromptProfiles.baseSystem
+        appendLine(basePrompt)
+        appendLine()
 
         val familyPrompt = if (providerKind.equals("anthropic", ignoreCase = true) || modelId.contains("claude", ignoreCase = true)) {
-            KobrixWorkspaceLoader.loadPromptAsset(context, "anthropic.txt")
+            com.kobrix.code.engine.core.KobrixPromptProfiles.conciseDiff
         } else {
-            KobrixWorkspaceLoader.loadPromptAsset(context, "reasoning.txt")
+            com.kobrix.code.engine.core.KobrixPromptProfiles.engineeringDiscipline
         }
-        if (familyPrompt.isNotBlank()) {
-            appendLine(familyPrompt.trim())
-            appendLine()
-        }
+        appendLine(familyPrompt)
+        appendLine()
 
         when (effort) {
             ReasoningEffort.HIGH -> appendLine("Reasoning depth: HIGH — perform deep root-cause analysis, check edge cases, and verify thoroughly.")

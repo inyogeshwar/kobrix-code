@@ -2,8 +2,23 @@
 -keepclassmembers class * {
     @kotlinx.serialization.Serializable *;
 }
+# Keep serialization models and Android entry points; allow R8 to obfuscate engine internals
 -keep class com.kobrix.code.core.model.** { *; }
--keep class com.kobrix.code.engine.** { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodeServerInfo { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodeSession { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodePart { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodeMessage { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodeEvent { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodeMcpEntry { *; }
+-keep class com.kobrix.code.engine.opencode.OpenCodeConfig { *; }
+-keep class com.kobrix.code.engine.runtime.ParamSpec { *; }
+-keep class com.kobrix.code.engine.runtime.RetryPolicy { *; }
+-keep class com.kobrix.code.engine.runtime.ExecutionEvent { *; }
+-keep class com.kobrix.code.engine.runtime.ObservabilitySnapshot { *; }
+-keep class com.kobrix.code.KobrixApp { *; }
+-keep class com.kobrix.code.MainActivity { *; }
+-keep class com.kobrix.code.engine.service.AgentService { *; }
+-keep class com.kobrix.code.engine.service.ToolchainService { *; }
 -keep class com.jcraft.jsch.** { *; }
 -dontwarn com.jcraft.jsch.**
 -dontwarn okhttp3.**

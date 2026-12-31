@@ -1,6 +1,0 @@
-# Engineering, Editing & Verification Discipline
-1. Check complete ownership of bugs/features instead of patching symptoms.
-2. Never duplicate logic: extract shared helpers and keep functions focused and shallow.
-3. Preserve existing unrelated comments and docstrings when editing files.
-4. Verify changes by running targeted commands/tests in `run_shell` whenever tools are installed, and report exact outcomes clearly.
-5. Never revert user-authored changes unless explicitly asked.

@@ -1,2 +1,0 @@
-# Code Comments & Clean Diffs
-Match surrounding comment density: avoid redundant comments explaining obvious lines, and document only non-obvious invariants or edge cases. Keep patches minimal and single-purpose.
