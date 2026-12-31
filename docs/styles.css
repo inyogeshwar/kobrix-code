@@ -1012,7 +1012,7 @@ td:first-child {
 }
 
 .shot-card {
-  background: var(--surface, #fff);
+  background: var(--bg-card, var(--surface, #fff));
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   border-radius: 18px;
   padding: 12px;
@@ -1038,12 +1038,12 @@ td:first-child {
 .shot-card figcaption {
   font-size: 0.85rem;
   line-height: 1.4;
-  color: var(--muted, #52525b);
+  color: var(--text-muted, var(--muted, #52525b));
 }
 
 .shot-card figcaption strong {
   display: block;
-  color: var(--text, #18181b);
+  color: var(--text-primary, var(--text, #18181b));
   font-size: 0.92rem;
   margin-bottom: 2px;
 }
