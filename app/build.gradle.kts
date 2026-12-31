@@ -13,8 +13,8 @@ android {
         applicationId = "com.kobrix.code"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.6.3"
+        versionCode = 21
+        versionName = "1.6.4"
     }
 
     signingConfigs {

@@ -163,7 +163,14 @@ class AgentHarness(
         subagentHandles.clear()
         restored.forEach { msg ->
             when (msg.role) {
-                MessageRole.USER -> wireHistory.add(WireMessage(role = "user", content = msg.text))
+                MessageRole.USER -> {
+                    val imgs = extractWireImages(msg.text)
+                    val clean = if (imgs.isNotEmpty()) {
+                        msg.text.replace(Regex("\\[Attached image:[^\\]]+\\]\\s*"), "").trim()
+                            .ifBlank { "Describe and analyze the attached image(s)." }
+                    } else msg.text
+                    wireHistory.add(WireMessage(role = "user", content = clean, images = imgs))
+                }
                 MessageRole.ASSISTANT -> if (msg.text.isNotBlank()) {
                     wireHistory.add(WireMessage(role = "assistant", content = msg.text))
                 }

@@ -1322,16 +1322,20 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteWorkspaceFile(relativePath: String) {
         if (_executionTarget.value != ExecutionTarget.REMOTE_SSH) {
-            runCatching {
-                val target = workspace.resolveSafe(relativePath)
-                if (target.isDirectory) {
-                    target.deleteRecursively()
-                } else {
-                    workspace.deleteWithCheckpoint("del_${System.currentTimeMillis()}", relativePath)
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching {
+                    val target = workspace.resolveSafe(relativePath)
+                    if (target.isDirectory) {
+                        target.deleteRecursively()
+                    } else if (target.exists()) {
+                        workspace.deleteWithCheckpoint("del_${System.currentTimeMillis()}", relativePath)
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    if (_openedFilePath.value == relativePath) _openedFilePath.value = null
+                    refreshFiles()
                 }
             }
-            if (_openedFilePath.value == relativePath) _openedFilePath.value = null
-            refreshFiles()
         }
     }
 

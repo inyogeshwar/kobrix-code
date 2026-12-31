@@ -154,11 +154,34 @@ class WorkspaceManager(private val context: Context) {
     fun deleteWithCheckpoint(checkpointId: String, relativePath: String): DiffStats {
         val f = resolveSafe(relativePath)
         require(f.exists() && f.isFile) { "File not found: $relativePath" }
+        val isSmallText = f.length() <= 512_000L && isLikelyTextFile(f)
+        if (!isSmallText) {
+            f.delete()
+            return DiffStats(filePath = relativePath, addedLines = 0, removedLines = 0, previewLines = listOf("Deleted binary or large file (${f.name})"), canRevert = false)
+        }
         val oldContent = f.readText()
         saveCheckpoint(checkpointId, relativePath, existed = true, oldContent = oldContent)
         f.delete()
         return computeDiff(relativePath, oldContent, "", canRevert = true)
     }
+
+    private fun isLikelyTextFile(file: File): Boolean = runCatching {
+        val ext = file.extension.lowercase()
+        val binaryExts = setOf(
+            "png", "jpg", "jpeg", "webp", "gif", "bmp", "ico",
+            "mp4", "mkv", "mov", "avi", "webm", "mp3", "wav", "ogg", "m4a",
+            "apk", "zip", "tar", "gz", "xz", "7z", "rar", "jar", "aar",
+            "pdf", "dex", "so", "wasm", "class", "bin", "db", "sqlite", "ttf", "otf", "woff", "woff2"
+        )
+        if (ext in binaryExts) return false
+        val sample = ByteArray(512)
+        val n = file.inputStream().use { it.read(sample) }
+        if (n <= 0) return true
+        for (i in 0 until n) {
+            if (sample[i].toInt() == 0) return false
+        }
+        true
+    }.getOrDefault(false)
 
     fun moveWithCheckpoint(checkpointId: String, fromPath: String, toPath: String): DiffStats {
         val src = resolveSafe(fromPath)
