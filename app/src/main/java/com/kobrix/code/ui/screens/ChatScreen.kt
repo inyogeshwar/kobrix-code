@@ -819,43 +819,6 @@ fun ChatScreen(
                                 }
                             }
                         }
-                        // Quick prompt chips right under attachments
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val quickChips = if (pendingImages.isNotEmpty()) {
-                                listOf("What's This →", "Suggest a Solution →", "Analyze →", "Extract Text →")
-                            } else {
-                                listOf("Analyze →", "Summarize →", "Suggest a Solution →")
-                            }
-                            quickChips.forEach { chip ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = p.cardElevated,
-                                    border = BorderStroke(1.dp, p.dividerHairline),
-                                    modifier = Modifier.clickable {
-                                        val clean = chip.removeSuffix(" →").trim()
-                                        val prompt = buildOutgoingWithAttachments(clean)
-                                        pendingImages.clear()
-                                        pendingFiles.clear()
-                                        input = ""
-                                        if (isBusy) queuedPrompts.add(prompt) else onSendPrompt(prompt)
-                                    }
-                                ) {
-                                    Text(
-                                        chip,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = p.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
                     Box(
                         modifier = Modifier
