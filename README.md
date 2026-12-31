@@ -71,6 +71,18 @@ Most mobile coding tools are either basic text editors or thin chat wrappers. **
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/screenshots/03-chat-todo-live.jpg" width="19%" alt="Live Todo Checklist">
+  <img src="docs/assets/screenshots/04-chat-build-diff.jpg" width="19%" alt="Tool Diff & Watch Live">
+  <img src="docs/assets/screenshots/08-code-editor.jpg" width="19%" alt="Multi-Tab Code Editor">
+  <img src="docs/assets/screenshots/09-linux-terminal.jpg" width="19%" alt="Ubuntu PRoot Terminal">
+  <img src="docs/assets/screenshots/14-dark-settings.jpg" width="19%" alt="Dark Mode Settings">
+</p>
+
+---
+
 ## Features
 
 <table>
