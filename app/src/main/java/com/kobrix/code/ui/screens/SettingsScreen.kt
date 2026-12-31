@@ -1284,6 +1284,134 @@ private fun SettingsTopicSheetContent(
                             }
                             Switch(checked = showMascot, onCheckedChange = onToggleShowMascot)
                         }
+                        HorizontalDivider(color = p.dividerHairline)
+                        val langRepo = remember(context) { com.kobrix.code.core.storage.ProviderCatalogRepository(context) }
+                        val langScope = rememberCoroutineScope()
+                        var activeLang by remember { mutableStateOf(langRepo.getAppLanguage()) }
+                        var langStatus by remember { mutableStateOf("") }
+                        var langLoading by remember { mutableStateOf(false) }
+                        var langPacks by remember {
+                            mutableStateOf(
+                                listOf(
+                                    com.kobrix.code.engine.core.LanguagePackMeta("en", "English", "English", false, "languages/en/en.json"),
+                                    com.kobrix.code.engine.core.LanguagePackMeta("hi", "Hindi", "हिन्दी", false, "languages/hi/hi.json"),
+                                    com.kobrix.code.engine.core.LanguagePackMeta("bn", "Bengali", "বাংলা", false, "languages/bn/bn.json"),
+                                    com.kobrix.code.engine.core.LanguagePackMeta("es", "Spanish", "Español", false, "languages/es/es.json"),
+                                    com.kobrix.code.engine.core.LanguagePackMeta("ar", "Arabic", "العربية", true, "languages/ar/ar.json")
+                                )
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Language Packs", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Downloaded on demand from kobrix-languages (supports RTL)", fontSize = 11.5.sp, color = p.textMuted)
+                                }
+                                TextButton(
+                                    enabled = !langLoading,
+                                    onClick = {
+                                        langLoading = true
+                                        langStatus = "Checking packs..."
+                                        langScope.launch {
+                                            com.kobrix.code.engine.core.KobrixI18n.fetchIndex()
+                                                .onSuccess { list ->
+                                                    if (list.isNotEmpty()) langPacks = list
+                                                    langStatus = "${list.size} packs available"
+                                                }
+                                                .onFailure { err -> langStatus = "Sync failed: ${err.message?.take(60)}" }
+                                            langLoading = false
+                                        }
+                                    }
+                                ) { Text("Refresh", color = p.crimsonPrimary, fontSize = 12.sp) }
+                            }
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                langPacks.forEach { pack ->
+                                    val selected = activeLang == pack.code
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) p.crimsonSoft else p.cardElevated,
+                                        border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                        modifier = Modifier.clickable(enabled = !langLoading) {
+                                            langLoading = true
+                                            langStatus = "Applying ${pack.name}..."
+                                            langScope.launch {
+                                                com.kobrix.code.engine.core.KobrixI18n.downloadAndApply(context, pack)
+                                                    .onSuccess {
+                                                        langRepo.setAppLanguage(pack.code)
+                                                        activeLang = pack.code
+                                                        langStatus = "Active: ${pack.native_name}"
+                                                    }
+                                                    .onFailure { err -> langStatus = "Download failed: ${err.message?.take(60)}" }
+                                                langLoading = false
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            pack.native_name,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selected) p.crimsonPrimary else p.textPrimary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (langStatus.isNotBlank()) {
+                                Text(langStatus, fontSize = 11.5.sp, color = p.textMuted)
+                            }
+                        }
+                        HorizontalDivider(color = p.dividerHairline)
+                        var analyticsOn by remember { mutableStateOf(langRepo.isAnalyticsOptIn()) }
+                        var analyticsUrl by remember { mutableStateOf(langRepo.getAnalyticsEndpoint()) }
+                        var analyticsMsg by remember { mutableStateOf("") }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Anonymous Analytics (Opt-in)", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Off by default · sends only version & anonymous hash (zero code/prompts)", fontSize = 11.5.sp, color = p.textMuted)
+                                }
+                                Switch(
+                                    checked = analyticsOn,
+                                    onCheckedChange = {
+                                        analyticsOn = it
+                                        langRepo.setAnalyticsOptIn(it)
+                                        analyticsMsg = if (it) "Enabled (will ping your Worker once daily)" else "Disabled"
+                                    }
+                                )
+                            }
+                            if (analyticsOn) {
+                                OutlinedTextField(
+                                    value = analyticsUrl,
+                                    onValueChange = { analyticsUrl = it },
+                                    label = { Text("Cloudflare Worker URL") },
+                                    placeholder = { Text("https://kobrix-analytics.<you>.workers.dev") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                Button(
+                                    onClick = {
+                                        langRepo.setAnalyticsEndpoint(analyticsUrl)
+                                        langScope.launch {
+                                            val ok = com.kobrix.code.engine.core.KobrixAnalytics.sendDailyHeartbeatIfOptedIn(langRepo)
+                                            analyticsMsg = if (ok) "Saved & test heartbeat sent!" else "Endpoint saved."
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                                ) {
+                                    Text("Save Analytics Endpoint", color = Color.White, fontSize = 12.sp)
+                                }
+                            }
+                            if (analyticsMsg.isNotBlank()) {
+                                Text(analyticsMsg, fontSize = 11.5.sp, color = p.emeraldBadge)
+                            }
+                        }
                     }
                 }
             }

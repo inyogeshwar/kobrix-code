@@ -569,6 +569,46 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putBoolean("image_gen_enabled", enabled).apply()
     }
 
+    // --- Runtime Language Packs (kobrix-languages) ---
+    fun getAppLanguage(): String =
+        prefs.getString("app_language_code", "en") ?: "en"
+
+    fun setAppLanguage(code: String) {
+        prefs.edit().putString("app_language_code", code.trim().ifBlank { "en" }).apply()
+    }
+
+    // --- Opt-In Anonymous Analytics (kobrix-analytics, OFF by default) ---
+    fun isAnalyticsOptIn(): Boolean =
+        prefs.getBoolean("analytics_opt_in", false)
+
+    fun setAnalyticsOptIn(enabled: Boolean) {
+        prefs.edit().putBoolean("analytics_opt_in", enabled).apply()
+    }
+
+    fun getAnalyticsEndpoint(): String =
+        prefs.getString("analytics_endpoint", "") ?: ""
+
+    fun setAnalyticsEndpoint(url: String) {
+        prefs.edit().putString("analytics_endpoint", url.trim()).apply()
+    }
+
+    fun getLastAnalyticsDay(): String =
+        prefs.getString("analytics_last_day", "") ?: ""
+
+    fun setLastAnalyticsDay(day: String) {
+        prefs.edit().putString("analytics_last_day", day).apply()
+    }
+
+    fun getAnonymousDeviceHash(): String {
+        val existing = prefs.getString("analytics_device_hash", null)
+        if (!existing.isNullOrBlank()) return existing
+        val raw = java.util.UUID.randomUUID().toString()
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+        val hex = digest.joinToString("") { "%02x".format(it) }.take(32)
+        prefs.edit().putString("analytics_device_hash", hex).apply()
+        return hex
+    }
+
     fun removeVaultSecret(key: String) {
         prefs.edit().remove("vault_$key").apply()
     }
