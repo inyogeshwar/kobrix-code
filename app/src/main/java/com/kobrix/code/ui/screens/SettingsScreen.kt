@@ -1159,6 +1159,15 @@ private fun SettingsTopicSheetContent(
 
             SettingsDetailTopic.APPEARANCE -> {
                 Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 Surface(shape = RoundedCornerShape(20.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Theme", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
@@ -1367,7 +1376,11 @@ private fun SettingsTopicSheetContent(
                         }
                         HorizontalDivider(color = p.dividerHairline)
                         var analyticsOn by remember { mutableStateOf(langRepo.isAnalyticsOptIn()) }
-                        var analyticsUrl by remember { mutableStateOf(langRepo.getAnalyticsEndpoint()) }
+                        var analyticsUrl by remember {
+                            mutableStateOf(
+                                langRepo.getAnalyticsEndpoint().ifBlank { com.kobrix.code.engine.core.KobrixAnalytics.DEFAULT_ENDPOINT }
+                            )
+                        }
                         var analyticsMsg by remember { mutableStateOf("") }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1413,6 +1426,8 @@ private fun SettingsTopicSheetContent(
                             }
                         }
                     }
+                }
+                Spacer(Modifier.height(12.dp))
                 }
             }
 

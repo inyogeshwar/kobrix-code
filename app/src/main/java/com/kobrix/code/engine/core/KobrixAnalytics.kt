@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 object KobrixAnalytics {
 
-    const val DEFAULT_ENDPOINT = ""
+    const val DEFAULT_ENDPOINT = "https://kobrix-analytics.yogeshwar853202.workers.dev"
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()

@@ -586,7 +586,8 @@ class ProviderCatalogRepository(private val context: Context) {
     }
 
     fun getAnalyticsEndpoint(): String =
-        prefs.getString("analytics_endpoint", "") ?: ""
+        prefs.getString("analytics_endpoint", null)?.takeIf { it.isNotBlank() }
+            ?: com.kobrix.code.engine.core.KobrixAnalytics.DEFAULT_ENDPOINT
 
     fun setAnalyticsEndpoint(url: String) {
         prefs.edit().putString("analytics_endpoint", url.trim()).apply()
