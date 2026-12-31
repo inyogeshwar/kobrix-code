@@ -17,14 +17,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -461,14 +464,59 @@ fun ProvidersScreen(
         var apiKey by remember { mutableStateOf("") }
         var customModelsCsv by remember { mutableStateOf("") }
         var kind by remember { mutableStateOf("openai") }
+        val gatewayTemplates = remember {
+            listOf(
+                Triple("OmniRoute", "http://127.0.0.1:20128/v1", "openai"),
+                Triple("9Router", "http://127.0.0.1:20128/v1", "openai"),
+                Triple("FreeLLM API", "http://127.0.0.1:3000/v1", "openai"),
+                Triple("Ollama", "http://127.0.0.1:11434/v1", "openai"),
+                Triple("LM Studio", "http://127.0.0.1:1234/v1", "openai"),
+                Triple("Custom API", "https://", "openai")
+            )
+        }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             containerColor = p.cardBg,
-            title = { Text("Add custom provider", fontWeight = FontWeight.Bold) },
+            title = { Text("Add custom provider / gateway", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Provider name") }, singleLine = true)
-                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Base URL") }, singleLine = true)
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Quick gateway templates", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        gatewayTemplates.forEach { (tplName, tplUrl, tplKind) ->
+                            val selected = name == tplName && baseUrl == tplUrl
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) p.crimsonSoft else p.cardElevated,
+                                border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
+                                modifier = Modifier.clickable {
+                                    name = if (tplName == "Custom API") "" else tplName
+                                    baseUrl = tplUrl
+                                    kind = tplKind
+                                }
+                            ) {
+                                Text(
+                                    tplName,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) p.crimsonPrimary else p.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Connect OmniRoute, 9Router, FreeLLM API, Ollama, or any OpenAI/Anthropic-compatible endpoint. Models auto-fetch on save.",
+                        fontSize = 11.sp,
+                        color = p.textMuted
+                    )
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Provider name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Base URL (e.g. .../v1)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("API style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("openai" to "Chat", "responses" to "Response", "anthropic" to "Anthropic").forEach { (k, label) ->
@@ -485,26 +533,30 @@ fun ProvidersScreen(
                     OutlinedTextField(
                         value = customModelsCsv,
                         onValueChange = { customModelsCsv = it },
-                        label = { Text("Model IDs (comma separated)") },
-                        placeholder = { Text("e.g. gpt-4o, deepseek-chat") },
-                        singleLine = true
+                        label = { Text("Manual Model IDs (optional)") },
+                        placeholder = { Text("Auto-fetched if left blank") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = apiKey,
                         onValueChange = { apiKey = it },
-                        label = { Text("API Key (optional)") },
+                        label = { Text("API Key (optional for local)") },
                         visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (name.isNotBlank() && baseUrl.isNotBlank()) {
-                        onAddCustomProvider(name.trim(), baseUrl.trim(), kind, apiKey.trim(), customModelsCsv.trim())
+                    val cleanUrl = baseUrl.trim()
+                    val hasHost = cleanUrl.removePrefix("https://").removePrefix("http://").isNotBlank()
+                    if (name.isNotBlank() && hasHost) {
+                        onAddCustomProvider(name.trim(), cleanUrl, kind, apiKey.trim(), customModelsCsv.trim())
+                        showAddDialog = false
                     }
-                    showAddDialog = false
-                }) { Text("Save", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                }) { Text("Save & fetch", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
         )

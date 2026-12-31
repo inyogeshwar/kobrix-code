@@ -544,6 +544,11 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
         selectProviderAndModel(id, firstCsvModel)
+        if ((cleanUrl.startsWith("http://", true) || cleanUrl.startsWith("https://", true)) &&
+            cleanUrl.removePrefix("https://").removePrefix("http://").isNotBlank()
+        ) {
+            fetchModelsForProvider(id)
+        }
     }
 
     fun moveFallbackPriority(id: String, delta: Int) {
@@ -604,60 +609,83 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val modelsUrl = LlmStreamingClient.resolveModelsUrl(rawBaseUrl)
-                    val reqBuilder = Request.Builder()
-                        .url(modelsUrl)
-                        .header("User-Agent", "KobrixCode/1.2")
-                        .get()
-                    if (kind.equals("anthropic", ignoreCase = true)) {
-                        if (apiKey.isNotBlank()) reqBuilder.header("x-api-key", apiKey)
-                        reqBuilder.header("anthropic-version", "2023-06-01")
-                    } else if (apiKey.isNotBlank()) {
-                        reqBuilder.header("Authorization", "Bearer $apiKey")
-                    }
-                    httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            val errSnippet = resp.body?.string()?.take(180).orEmpty()
-                            error("HTTP ${resp.code}: $errSnippet")
+                    val candidateUrls = LlmStreamingClient.resolveModelsCandidateUrls(rawBaseUrl)
+                    var lastError: String? = null
+                    var parsedModels: List<AiModelSpec>? = null
+
+                    for (modelsUrl in candidateUrls) {
+                        val reqBuilder = Request.Builder()
+                            .url(modelsUrl)
+                            .header("User-Agent", "KobrixCode/1.5")
+                            .get()
+                        if (kind.equals("anthropic", ignoreCase = true)) {
+                            if (apiKey.isNotBlank()) reqBuilder.header("x-api-key", apiKey)
+                            reqBuilder.header("anthropic-version", "2023-06-01")
+                        } else if (apiKey.isNotBlank()) {
+                            reqBuilder.header("Authorization", "Bearer $apiKey")
                         }
-                        val body = resp.body?.string().orEmpty()
-                        val root = json.parseToJsonElement(body).jsonObject
-                        val data = root["data"]?.jsonArray
-                            ?: root["models"]?.jsonArray
-                            ?: error("No data/models array in response")
-                        data.mapNotNull { el ->
-                            val obj = el.jsonObject
-                            val id = obj["id"]?.jsonPrimitive?.content
-                                ?: obj["name"]?.jsonPrimitive?.content
-                                ?: return@mapNotNull null
-                            val label = obj["display_name"]?.jsonPrimitive?.content
-                                ?: obj["name"]?.jsonPrimitive?.content
-                                ?: id
-                            val ctxWindow = obj["context_length"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: obj["context_window"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: obj["input_token_limit"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: obj["max_model_len"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: runCatching { obj["top_provider"]?.jsonObject?.get("context_length")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
-                                ?: runCatching { obj["limit"]?.jsonObject?.get("context")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
-                                ?: 128000
-                            val maxOut = obj["max_completion_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: obj["max_output_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: obj["output_token_limit"]?.jsonPrimitive?.content?.toIntOrNull()
-                                ?: runCatching { obj["top_provider"]?.jsonObject?.get("max_completion_tokens")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
-                                ?: 8192
-                            AiModelSpec(
-                                id = id,
-                                displayName = label,
-                                contextWindow = ctxWindow.coerceAtLeast(1024),
-                                supportsReasoning = id.contains("reason", true) || id.contains("r1", true) || id.contains("thinking", true) || id.contains("o1", true) || id.contains("o3", true),
-                                inputPricePer1M = 0.0,
-                                outputPricePer1M = 0.0,
-                                cacheReadPricePer1M = 0.0,
-                                cacheWritePricePer1M = 0.0,
-                                maxOutputTokens = maxOut.coerceAtLeast(1024)
-                            )
+                        val attempt = runCatching {
+                            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                                if (!resp.isSuccessful) {
+                                    val errSnippet = resp.body?.string()?.take(180).orEmpty()
+                                    error("HTTP ${resp.code}: $errSnippet")
+                                }
+                                val body = resp.body?.string().orEmpty()
+                                val rootEl = json.parseToJsonElement(body)
+                                val data = when {
+                                    rootEl is kotlinx.serialization.json.JsonArray -> rootEl
+                                    else -> {
+                                        val obj = rootEl.jsonObject
+                                        obj["data"]?.jsonArray
+                                            ?: obj["models"]?.jsonArray
+                                            ?: error("No data/models array in response")
+                                    }
+                                }
+                                data.mapNotNull { el ->
+                                    val obj = el.jsonObject
+                                    val id = obj["id"]?.jsonPrimitive?.content
+                                        ?: obj["name"]?.jsonPrimitive?.content
+                                        ?: return@mapNotNull null
+                                    val label = obj["display_name"]?.jsonPrimitive?.content
+                                        ?: obj["name"]?.jsonPrimitive?.content
+                                        ?: id
+                                    val ctxWindow = obj["context_length"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: obj["context_window"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: obj["input_token_limit"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: obj["max_model_len"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: obj["max_input_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: runCatching { obj["top_provider"]?.jsonObject?.get("context_length")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                        ?: runCatching { obj["limit"]?.jsonObject?.get("context")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                        ?: runCatching { obj["capabilities"]?.jsonObject?.get("limits")?.jsonObject?.get("max_context_window_tokens")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                        ?: 128000
+                                    val maxOut = obj["max_completion_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: obj["max_output_tokens"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: obj["output_token_limit"]?.jsonPrimitive?.content?.toIntOrNull()
+                                        ?: runCatching { obj["top_provider"]?.jsonObject?.get("max_completion_tokens")?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull()
+                                        ?: 8192
+                                    AiModelSpec(
+                                        id = id,
+                                        displayName = label,
+                                        contextWindow = ctxWindow.coerceAtLeast(1024),
+                                        supportsReasoning = id.contains("reason", true) || id.contains("r1", true) || id.contains("thinking", true) || id.contains("o1", true) || id.contains("o3", true),
+                                        inputPricePer1M = 0.0,
+                                        outputPricePer1M = 0.0,
+                                        cacheReadPricePer1M = 0.0,
+                                        cacheWritePricePer1M = 0.0,
+                                        maxOutputTokens = maxOut.coerceAtLeast(1024)
+                                    )
+                                }
+                            }
+                        }
+                        if (attempt.isSuccess) {
+                            parsedModels = attempt.getOrNull()
+                            break
+                        } else {
+                            lastError = attempt.exceptionOrNull()?.message
                         }
                     }
+
+                    parsedModels ?: error(lastError ?: "Failed to fetch models from $rawBaseUrl")
                 }
             }
 

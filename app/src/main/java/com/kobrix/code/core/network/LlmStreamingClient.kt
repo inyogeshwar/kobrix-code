@@ -661,14 +661,30 @@ class LlmStreamingClient {
         }
 
         fun resolveModelsUrl(rawBase: String): String {
+            return resolveModelsCandidateUrls(rawBase).first()
+        }
+
+        fun resolveModelsCandidateUrls(rawBase: String): List<String> {
             var clean = rawBase.trim().trimEnd('/')
             clean = clean
                 .removeSuffix("/chat/completions")
+                .removeSuffix("/responses")
+                .removeSuffix("/completions")
                 .removeSuffix("/messages")
                 .trimEnd('/')
-            if (clean.endsWith("/models")) return clean
+            if (clean.endsWith("/models")) return listOf(clean)
             val path = runCatching { URI(clean).path.orEmpty().trimEnd('/') }.getOrDefault("")
-            return if (path.isEmpty()) "$clean/v1/models" else "$clean/models"
+            val candidates = linkedSetOf<String>()
+            if (path.isEmpty()) {
+                candidates.add("$clean/v1/models")
+                candidates.add("$clean/models")
+            } else {
+                candidates.add("$clean/models")
+                if (!path.endsWith("/v1")) {
+                    candidates.add("$clean/v1/models")
+                }
+            }
+            return candidates.toList()
         }
     }
 }
