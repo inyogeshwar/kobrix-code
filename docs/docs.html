@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Documentation — Kobrix Code</title>
+  <meta name="description" content="Complete setup guide and technical documentation for Kobrix Code." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M5 4h3.2v6.6L14.8 4H19l-7.2 7.1L19.4 20h-4.3l-5.6-6.7L8.2 14.6V20H5V4z" fill="currentColor"/>
+            <circle cx="16.2" cy="18.2" r="2" fill="var(--primary)"/>
+          </svg>
+        </span>
+        <span>Kobrix Code Docs</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="index.html#features">Features</a>
+        <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">Releases</a>
+        <a href="https://github.com/inyogeshwar/kobrix-code" target="_blank" rel="noreferrer">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" id="themeToggle" aria-label="Toggle theme">◐</button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/inyogeshwar/kobrix-code/releases/latest">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container docs-layout">
+    <aside class="docs-sidebar">
+      <input class="search-input" id="docSearch" type="search" placeholder="Filter docs..." />
+      <a href="#quickstart">1. Quick Start</a>
+      <a href="#providers">2. AI Providers &amp; Keys</a>
+      <a href="#folders">3. Folders &amp; Multi-Tab Editor</a>
+      <a href="#media">4. Inline Media &amp; Motion Graphics</a>
+      <a href="#plugins">5. Plugins, Skills &amp; MCP</a>
+      <a href="#design-md">6. DESIGN.md &amp; AGENTS.md</a>
+      <a href="#linux">7. Bootstrap Slim vs Ubuntu PRoot</a>
+      <a href="#permissions">8. Permissions &amp; File Access</a>
+      <a href="#build">9. Build from Source</a>
+    </aside>
+
+    <div class="docs-content" id="docsContent">
+      <section class="doc-section" id="quickstart">
+        <h2>1. Quick Start</h2>
+        <ol>
+          <li>Download the universal APK from <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest" style="color:var(--primary)">Releases</a>. It includes <code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86</code>, and <code>x86_64</code> libraries for any Android 8.0+ device.</li>
+          <li>Open <strong>Settings → Permissions &amp; background</strong> and tap <strong>Grant All Files Access</strong> if you want to edit projects inside <code>/sdcard</code>.</li>
+          <li>Go to <strong>Settings → AI models &amp; providers</strong> to search the catalog or add a custom API endpoint with your key.</li>
+          <li>Tap <strong>+ New session</strong>, choose your real project folder, and start coding.</li>
+        </ol>
+      </section>
+
+      <section class="doc-section" id="providers">
+        <h2>2. AI Providers &amp; API Keys</h2>
+        <p>Kobrix Code ships with <strong>zero pre-added active providers</strong> so your model picker stays clean and only shows models you actually configured.</p>
+        <ul>
+          <li>Supports <strong>OpenAI Chat Completions</strong>, <strong>OpenAI Responses</strong>, and <strong>Anthropic Messages</strong> endpoints.</li>
+          <li>Tap <strong>Fetch models</strong> to query the provider's live <code>/models</code> HTTPS endpoint and read real context window sizes automatically.</li>
+          <li>Keys are encrypted locally on-device using <code>EncryptedSharedPreferences</code> (AES-256).</li>
+          <li>Use the provider filter chips inside the chat model picker when you configure multiple providers.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="folders">
+        <h2>3. Real Folders &amp; Multi-Tab Editor</h2>
+        <p>When you pick a device folder during <strong>New session</strong>, Kobrix binds the workspace directly to that path (for example <code>/storage/emulated/0/Documents/MyApp</code>).</p>
+        <ul>
+          <li><strong>Open-file tabs:</strong> Switch across up to 8 open files with 1 tap and close individual tabs with <code>×</code>.</li>
+          <li><strong>Quick filter:</strong> Filter large directories instantaneously from the top search bar.</li>
+          <li><strong>Edit &amp; Save:</strong> Toggle between syntax-highlighted Preview and line-numbered Edit mode. Saves create checkpoints so you can revert changes cleanly.</li>
+          <li><strong>Markdown files:</strong> All <code>.md</code>, <code>.mdx</code>, and <code>.mdc</code> files open in rendered preview with a 1-tap toggle to raw Markdown editing.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="media">
+        <h2>4. Inline Chat Media &amp; Motion Graphics</h2>
+        <p>Save generated images (<code>.png</code>, <code>.jpg</code>, <code>.webp</code>, <code>.gif</code>) or videos (<code>.mp4</code>, <code>.webm</code>, <code>.mkv</code>, <code>.mov</code>) inside the active workspace folder, and Kobrix renders them directly inside chat.</p>
+        <p>For reliable mobile inline playback, encode motion graphics as H.264 MP4:</p>
+        <pre><code>ffmpeg -y -i input -c:v libx264 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 128k output.mp4</code></pre>
+      </section>
+
+      <section class="doc-section" id="plugins">
+        <h2>5. Plugins, Skills &amp; MCP</h2>
+        <p>Kobrix Code keeps the APK slim by loading skills dynamically instead of bundling heavy plaintext packs inside the app.</p>
+        <h3>Remote Skill Store</h3>
+        <p>Open <strong>Settings → Plugins, skills &amp; MCP → + Skill → Store</strong> to install curated playbooks (<code>android-build</code>, <code>godot-mobile</code>, <code>web-fullstack</code>, <code>motion-graphics</code>, <code>design-md</code>, <code>security-audit</code>, <code>systematic-debugging</code>, <code>code-review</code>), or use the <strong>GitHub</strong> tab to import any <code>owner/repo</code> or raw <code>SKILL.md</code> URL.</p>
+        <h3>Universal Plugin Discovery</h3>
+        <pre><code>my-plugin/
+├── plugin.json                  # or .claude-plugin/plugin.json
+├── mcp_config.json              # or .mcp.json / inline mcp_servers
+├── skills/&lt;name&gt;/SKILL.md
+├── agents/&lt;name&gt;.md
+└── rules/*.md</code></pre>
+      </section>
+
+      <section class="doc-section" id="design-md">
+        <h2>6. DESIGN.md &amp; AGENTS.md</h2>
+        <p>Drop an <code>AGENTS.md</code> (behavior &amp; engineering rules) or <code>DESIGN.md</code> (colors, typography, spacing, component states, do's/don'ts) into any project root. Kobrix auto-loads them alongside <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>, <code>.windsurfrules</code>, <code>.clinerules</code>, <code>.roorules</code>, <code>.kilocoderules</code>, and <code>.goosehints</code>.</p>
+      </section>
+
+      <section class="doc-section" id="linux">
+        <h2>7. Bootstrap Slim vs Ubuntu PRoot</h2>
+        <ul>
+          <li><strong>Phone Native (default):</strong> Fast, zero-download workspace execution for file edits, searches, web preview, and AI coding.</li>
+          <li><strong>Kobrix Bootstrap Slim (158 MB):</strong> Standalone ARM64 runtime containing <code>bash</code>, <code>node</code>, <code>pnpm</code>, <code>python3.14</code>, <code>git</code>, <code>tree-sitter</code>, and <code>glibc</code>.</li>
+          <li><strong>Ubuntu PRoot:</strong> Full Ubuntu Linux container for <code>apt</code>, Node/Python toolchains, Android Gradle builds, and optional analysis tools.</li>
+          <li><strong>Remote SSH:</strong> Configure any VPS or desktop Linux host in <strong>Settings → Remote servers (SSH)</strong>.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="permissions">
+        <h2>8. Permissions &amp; File Access</h2>
+        <p>Control tool execution under <strong>Settings → Permissions &amp; background</strong>:</p>
+        <ul>
+          <li><strong>Auto-approve safe permissions:</strong> ON skips prompts for safe reads and non-destructive commands; OFF prompts for approval every time.</li>
+          <li><strong>Custom rules:</strong> Add <code>allow</code>, <code>ask</code>, or <code>deny</code> wildcard rules per tool (<code>shell</code>, <code>edit</code>, <code>read</code>, <code>webfetch</code>, <code>mcp</code>).</li>
+          <li><strong>All Files Access:</strong> Required on Android 11+ to browse and edit folders outside app-private storage.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="build">
+        <h2>9. Build from Source</h2>
+        <pre><code>git clone https://github.com/inyogeshwar/kobrix-code.git
+cd kobrix-code
+./gradlew testDebugUnitTest assembleRelease --no-daemon</code></pre>
+        <p>The signed, R8-hardened universal APK is generated at <code>app/build/outputs/apk/release/app-release.apk</code>.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Kobrix Code Documentation · v1.5.3</span>
+      <a href="index.html">← Back to Home</a>
+    </div>
+  </footer>
+
+  <script>
+    const root = document.documentElement;
+    const saved = localStorage.getItem('kobrix-theme');
+    if (saved) root.setAttribute('data-theme', saved);
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('kobrix-theme', next);
+    });
+    const search = document.getElementById('docSearch');
+    const sections = Array.from(document.querySelectorAll('.doc-section'));
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      sections.forEach(sec => {
+        sec.style.display = !q || sec.innerText.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>
