@@ -591,6 +591,48 @@ private fun SettingsTopicSheetContent(
                                 Text(if (storageAllowed) "Manage file access & app settings" else "Grant All Files Access", color = p.crimsonPrimary, fontSize = 13.sp)
                             }
                             HorizontalDivider(color = p.dividerHairline)
+                            val pm = remember(context) { context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager }
+                            val batteryUnrestricted = remember(context) {
+                                pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Unrestricted battery", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Keeps builds & agent tasks running in background", fontSize = 12.sp, color = p.textMuted)
+                                }
+                                Text(
+                                    if (batteryUnrestricted) "✓ Allowed" else "Optimized",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (batteryUnrestricted) p.emeraldBadge else p.crimsonPrimary
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val i = Intent(
+                                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                            Uri.parse("package:${context.packageName}")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(i)
+                                    }.onFailure {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (batteryUnrestricted) "Manage battery settings" else "Allow unrestricted background run",
+                                    color = p.crimsonPrimary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            HorizontalDivider(color = p.dividerHairline)
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Voice message when a task is done", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
