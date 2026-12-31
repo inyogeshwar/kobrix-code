@@ -1,183 +1,290 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kobrix Code — Autonomous AI Coding Agent for Android</title>
-  <meta name="description" content="Kobrix Code is an autonomous AI coding agent, Acode-style multi-tab code editor, inline media player, and mobile dev studio for Android." />
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="description" content="Autonomous AI coding agent, multi-tab code editor, inline media viewer, MCP and skills studio, and optional Linux/SSH environment for Android.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="nav">
-    <div class="container nav-inner">
-      <a class="brand" href="index.html">
-        <span class="brand-mark">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <path d="M5 4h3.2v6.6L14.8 4H19l-7.2 7.1L19.4 20h-4.3l-5.6-6.7L8.2 14.6V20H5V4z" fill="currentColor"/>
-            <circle cx="16.2" cy="18.2" r="2" fill="var(--primary)"/>
-          </svg>
-        </span>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="index.html" class="brand" aria-label="Kobrix Code home">
+        <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#111113"/>
+          <path d="M12 10L6 16L12 22" stroke="#F4F4F5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M20 10L26 16L20 22" stroke="#F4F4F5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M18.2 9L13.8 23" stroke="#DC2646" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
         <span>Kobrix Code</span>
       </a>
-      <nav class="nav-links">
+
+      <nav class="nav-links" aria-label="Primary navigation">
         <a href="#features">Features</a>
         <a href="#ecosystem">Ecosystem</a>
-        <a href="#download">Download</a>
-        <a href="docs.html">Docs</a>
-        <a href="https://github.com/inyogeshwar/kobrix-code" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="#downloads">Downloads</a>
+        <a href="docs.html">Documentation</a>
       </nav>
+
       <div class="nav-actions">
-        <button class="icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle theme">◐</button>
-        <a class="btn btn-primary btn-sm" href="https://github.com/inyogeshwar/kobrix-code/releases/latest">Get APK</a>
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Switch color theme" title="Switch color theme">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <a href="https://github.com/inyogeshwar/kobrix-code" class="btn btn-secondary btn-sm">GitHub</a>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="container hero">
-      <div>
-        <span class="pill"><span class="pill-dot"></span> v1.5.3 · Universal Android APK (2.8 MB)</span>
-        <h1>Code, build &amp; ship <span>autonomously</span> from your phone.</h1>
-        <p class="lead">
-          Kobrix Code pairs a full autonomous agent runtime with a multi-tab code editor, inline image &amp; video playback, universal plugin/skill/MCP compatibility, and optional Linux/SSH execution — in one fast, R8-hardened Android app.
-        </p>
-        <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/inyogeshwar/kobrix-code/releases/latest">Download v1.5.3 APK</a>
-          <a class="btn btn-ghost" href="docs.html">Read Documentation</a>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <h1>Code with an autonomous agent directly on Android.</h1>
+          <p class="lead">
+            Kobrix Code pairs a multi-tab editor, real phone folder access, GitHub Flavored Markdown,
+            inline media playback, MCP connectors, and optional Linux or SSH execution inside a 2.79 MB universal APK.
+          </p>
+          <div class="hero-actions">
+            <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest" class="btn btn-primary">
+              Download v1.5.8 APK
+            </a>
+            <a href="docs.html" class="btn btn-secondary">
+              Read documentation
+            </a>
+          </div>
+          <div class="hero-meta">
+            <span>v1.5.8</span>
+            <span>2.79 MB universal</span>
+            <span>Android 8.0+</span>
+            <span>Apache-2.0</span>
+          </div>
         </div>
-        <div class="abi-note">
-          <span>Installs on any Android 8.0+ device:</span>
-          <span class="abi-tag">arm64-v8a</span>
-          <span class="abi-tag">armeabi-v7a</span>
-          <span class="abi-tag">x86</span>
-          <span class="abi-tag">x86_64</span>
-        </div>
-      </div>
 
-      <div class="phone-wrap">
-        <div class="phone">
-          <div class="phone-screen">
-            <div class="mock-top">
-              <span>⚡ my-mobile-app</span>
-              <span class="mock-badge">live · local</span>
+        <div class="preview-window" aria-label="Runtime overview">
+          <div class="preview-bar">
+            <span>kobrix-runtime · workspace</span>
+            <span>arm64-v8a / v7a / x86</span>
+          </div>
+          <div class="preview-body">
+            <div class="preview-row">
+              <span class="preview-key">storage   </span>
+              <span class="preview-val">/storage/emulated/0/my-project</span>
             </div>
-            <div class="mock-bubble-user">Build a landing animation &amp; render MP4</div>
-            <div class="mock-card">
-              <div class="mock-card-title"><span>Edit file</span><span style="color:var(--emerald)">+42 / -6</span></div>
-              <div class="mock-code">DESIGN.md · intro.mp4 ready</div>
+            <div class="preview-row">
+              <span class="preview-key">provider  </span>
+              <span class="preview-val">BYOK · live /v1/models discovery</span>
             </div>
-            <div class="mock-media">▶ Tap to play inline · intro.mp4</div>
-            <div class="mock-mascot-track"><div class="mock-mascot-dot"></div></div>
-            <div class="mock-composer">
-              <span>+ &nbsp; Type a message...</span>
-              <span class="mock-send">↑</span>
+            <div class="preview-row">
+              <span class="preview-key">commands  </span>
+              <span class="preview-accent">/btw  /undo  /redo  /compact  /init</span>
+            </div>
+            <div class="preview-row">
+              <span class="preview-key">mentions  </span>
+              <span class="preview-val">@file autocomplete inside active folder</span>
+            </div>
+            <div class="preview-row">
+              <span class="preview-key">rendering </span>
+              <span class="preview-val">GFM tables, alerts, task lists, diffs</span>
+            </div>
+            <div class="preview-row">
+              <span class="preview-key">updater   </span>
+              <span class="preview-ok">in-app GitHub Releases installer</span>
+            </div>
+            <div class="preview-row">
+              <span class="preview-key">skills    </span>
+              <span class="preview-val">13 remote skills · zero APK bloat</span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="container section" id="features">
-      <div class="section-head">
-        <h2>Everything you need in one pocket studio</h2>
-        <p>No bloated wrappers. Clean architecture built for real folders, real builds, and real developer workflows.</p>
-      </div>
-      <div class="grid-3">
-        <div class="card">
-          <div class="card-icon">⚡</div>
-          <h3>Autonomous Agent Loop</h3>
-          <p>Parallel tool calls, surgical edit checkpoints with 1-tap revert, live focus &amp; steps tracking, and permission rules.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">🔑</div>
-          <h3>Clean BYOK Providers</h3>
-          <p>Zero pre-added clutter. Search the catalog or add custom OpenAI/Anthropic endpoints and fetch live models with real context windows.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">📁</div>
-          <h3>Real Phone Folders</h3>
-          <p>Pick any directory on your phone (<code>/storage/emulated/0/...</code>) — the agent reads, edits, and verifies strictly inside that folder.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">⌨</div>
-          <h3>Multi-Tab Code Editor</h3>
-          <p>Open-file tabs bar, quick filter search, line-numbered editing, syntax highlighting, and rendered Markdown preview for every <code>.md</code> file.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">▶</div>
-          <h3>Inline Chat Media</h3>
-          <p>View generated images fullscreen and play <code>.mp4</code> / <code>.webm</code> motion graphics directly inside chat without leaving Kobrix.</p>
-        </div>
-        <div class="card">
-          <div class="card-icon">🌐</div>
-          <h3>Chrome-Style AI Browser</h3>
-          <p>Multi-tab WebView with dark/light sync, hardware rendering (no white blink), ad-shield, downloads, and autonomous DOM tools.</p>
+    <section class="section" id="features">
+      <div class="container">
+        <h2 class="section-title">Built for real mobile engineering</h2>
+        <p class="section-desc">
+          Everything runs scoped to the folder you open on your phone, with your own API keys stored locally on device.
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-cell">
+            <h3>Autonomous agent runtime</h3>
+            <p>Parallel read-only tool calls, surgical file edits with diff checkpoints, message queueing while busy, <code>/btw</code> side questions, and inline <code>@file</code> autocomplete.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>Bring your own keys</h3>
+            <p>No pre-added provider clutter. Connect any OpenAI-compatible or Anthropic-compatible cloud or local endpoint with automatic <code>/v1/models</code> and <code>/models</code> discovery.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>Multi-tab code editor</h3>
+            <p>Up to 8 open tabs, quick filter search, line-numbered monospace editing, syntax highlighting, save checkpoints, and rendered Markdown preview for <code>.md</code>, <code>.mdx</code>, and <code>.mdc</code>.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>GitHub Flavored Markdown</h3>
+            <p>Native rendering for pipe tables, GitHub Alerts (<code>NOTE</code>, <code>TIP</code>, <code>WARNING</code>, <code>CAUTION</code>), task lists, numbered lists, <code>diff</code> blocks, and clickable links.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>MCP servers &amp; encrypted keys</h3>
+            <p>Add HTTP MCP connectors or configure Supabase, Notion, Vercel, and custom endpoints directly with the built-in Add/Edit Key editor and automatic <code>Bearer</code> header handling.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>In-app auto-updater &amp; offline alerts</h3>
+            <p>Checks GitHub Releases automatically, downloads updates with live progress, launches Android's installer in place, and warns when cloud providers lose connectivity.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>Built-in browser &amp; inline media</h3>
+            <p>Hardware-rendered multi-tab WebView synchronized with dark and light themes, ad shield, bookmarks, downloads, plus inline image viewing and video playback inside chat.</p>
+          </div>
+          <div class="feature-cell">
+            <h3>Optional Linux &amp; SSH</h3>
+            <p>Run lightweight shell tooling with Kobrix Bootstrap Slim (158 MB), add Ubuntu PRoot for full package management, or connect remote VPS hosts over SSH.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="container section" id="ecosystem">
-      <div class="section-head">
-        <h2>Universal Plugins, Skills &amp; MCP</h2>
-        <p>Drop any GitHub repo into Kobrix Code. It automatically discovers rules, skills, plugins, and MCP configs across major AI coding ecosystems.</p>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Ecosystem</th>
-              <th>Rules &amp; Context</th>
-              <th>Skills (<code>SKILL.md</code>)</th>
-              <th>Plugins / MCP</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td><strong>Kobrix Code</strong></td><td><code>AGENTS.md</code>, <code>DESIGN.md</code>, <code>MEMORY.md</code></td><td><code>.kobrix/skills/</code> + Remote Store</td><td><code>mcp_config.json</code></td></tr>
-            <tr><td><strong>Claude Code</strong></td><td><code>CLAUDE.md</code></td><td><code>.claude/skills/</code></td><td><code>.claude-plugin/plugin.json</code>, <code>.mcp.json</code></td></tr>
-            <tr><td><strong>OpenAI Codex</strong></td><td><code>AGENTS.md</code></td><td><code>.agents/skills/</code>, <code>.codex/skills/</code></td><td><code>plugin.json</code> (inline <code>mcp_servers</code>)</td></tr>
-            <tr><td><strong>Antigravity / Gemini</strong></td><td><code>GEMINI.md</code>, <code>AGENTS.md</code></td><td><code>.gemini/skills/</code>, <code>.agents/skills/</code></td><td><code>.gemini/plugins/</code>, <code>mcp_config.json</code></td></tr>
-            <tr><td><strong>Cursor / Windsurf</strong></td><td><code>.cursorrules</code>, <code>.windsurfrules</code></td><td><code>.cursor/rules/</code></td><td><code>.cursor/mcp.json</code></td></tr>
-            <tr><td><strong>Cline / Roo / Kilo</strong></td><td><code>.clinerules</code>, <code>.roorules</code>, <code>.kilocoderules</code></td><td><code>.cline/skills/</code></td><td><code>.roo/mcp.json</code>, <code>.kilocode/mcp.json</code></td></tr>
-            <tr><td><strong>Copilot / Goose / OpenCode</strong></td><td><code>copilot-instructions.md</code>, <code>.goosehints</code></td><td><code>.github/skills/</code>, <code>.opencode/skills/</code></td><td><code>.vscode/mcp.json</code>, <code>opencode.json(c)</code></td></tr>
-          </tbody>
-        </table>
+    <section class="section" id="ecosystem">
+      <div class="container">
+        <h2 class="section-title">Universal repository compatibility</h2>
+        <p class="section-desc">
+          Open any existing repository. Kobrix Code detects rules, skills, plugins, and MCP configurations from major coding agent ecosystems without manual migration.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ecosystem</th>
+                <th>Rules &amp; context</th>
+                <th>Skills (<code>SKILL.md</code>)</th>
+                <th>Plugins</th>
+                <th>MCP config</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Kobrix Code</td>
+                <td><code>AGENTS.md</code>, <code>DESIGN.md</code>, <code>MEMORY.md</code></td>
+                <td><code>.kobrix/skills/</code></td>
+                <td><code>.kobrix/plugins/</code></td>
+                <td><code>mcp_config.json</code></td>
+              </tr>
+              <tr>
+                <td>Claude Code</td>
+                <td><code>CLAUDE.md</code>, <code>.claude/</code></td>
+                <td><code>.claude/skills/</code></td>
+                <td><code>.claude-plugin/plugin.json</code></td>
+                <td><code>.mcp.json</code>, <code>.claude.json</code></td>
+              </tr>
+              <tr>
+                <td>OpenAI Codex</td>
+                <td><code>AGENTS.md</code></td>
+                <td><code>.agents/skills/</code>, <code>.codex/skills/</code></td>
+                <td><code>.codex/plugins/</code></td>
+                <td>Inline <code>mcp_servers</code></td>
+              </tr>
+              <tr>
+                <td>Gemini / Antigravity</td>
+                <td><code>GEMINI.md</code>, <code>AGENTS.md</code></td>
+                <td><code>.gemini/skills/</code>, <code>.agents/skills/</code></td>
+                <td><code>.gemini/plugins/</code>, <code>.agents/plugins/</code></td>
+                <td><code>mcp_config.json</code></td>
+              </tr>
+              <tr>
+                <td>Cursor / Windsurf</td>
+                <td><code>.cursorrules</code>, <code>.windsurfrules</code></td>
+                <td>—</td>
+                <td>—</td>
+                <td><code>.cursor/mcp.json</code></td>
+              </tr>
+              <tr>
+                <td>Cline / Roo / Kilo</td>
+                <td><code>.clinerules</code>, <code>.roorules</code>, <code>.kilocoderules</code></td>
+                <td><code>.cline/skills/</code></td>
+                <td>—</td>
+                <td><code>.roo/mcp.json</code>, <code>.kilocode/mcp.json</code></td>
+              </tr>
+              <tr>
+                <td>GitHub Copilot / Goose</td>
+                <td><code>.github/copilot-instructions.md</code>, <code>.goosehints</code></td>
+                <td><code>.github/skills/</code></td>
+                <td>—</td>
+                <td><code>.vscode/mcp.json</code></td>
+              </tr>
+              <tr>
+                <td>OpenCode</td>
+                <td><code>opencode.json(c)</code></td>
+                <td><code>.opencode/skills/</code></td>
+                <td>—</td>
+                <td><code>opencode.json(c)</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <section class="container section" id="download">
-      <div class="download-box">
-        <div>
-          <h2>Ready to code on mobile?</h2>
-          <p>Universal APK works on every Android 8.0+ phone. Optional 158 MB Bootstrap Slim unlocks native ARM64 CLI tools.</p>
-        </div>
-        <div class="hero-cta" style="margin:0;">
-          <a class="btn btn-primary" href="https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.5.3">Download v1.5.3 APK</a>
-          <a class="btn btn-ghost" href="https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1">Bootstrap Slim (158 MB)</a>
+    <section class="section" id="downloads">
+      <div class="container">
+        <h2 class="section-title">Downloads</h2>
+        <p class="section-desc">
+          Install the universal APK once. Future releases download and update directly inside the app.
+        </p>
+
+        <div class="download-grid">
+          <div class="download-card">
+            <h3>Kobrix Code Universal APK</h3>
+            <p>Full Android application including the autonomous agent loop, multi-tab code editor, browser, MCP manager, and remote Skill Store.</p>
+            <div class="spec-line">v1.5.8 · 2.79 MB · arm64-v8a, armeabi-v7a, x86, x86_64</div>
+            <div>
+              <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/v1.5.8" class="btn btn-primary btn-sm">Download v1.5.8 APK</a>
+            </div>
+          </div>
+
+          <div class="download-card">
+            <h3>Kobrix Bootstrap Slim</h3>
+            <p>Optional lightweight Linux toolchain (bash, node, pnpm, python, git, tree-sitter, glibc) downloaded only when you need local execution.</p>
+            <div class="spec-line">bootstrap-v1 · 158 MB · optional on-demand add-on</div>
+            <div>
+              <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1" class="btn btn-secondary btn-sm">Download bootstrap-v1</a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
-  <footer>
-    <div class="container footer-inner">
-      <span>Kobrix Code · Built for mobile-first autonomous engineering</span>
-      <div style="display:flex; gap:18px;">
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>Kobrix Code · Apache-2.0 License · Created by <a class="text-link" href="https://github.com/inyogeshwar">Yogeshwar</a></div>
+      <div class="footer-links">
         <a href="docs.html">Documentation</a>
-        <a href="https://github.com/inyogeshwar/kobrix-code/blob/main/DESIGN.md">DESIGN.md</a>
-        <a href="https://github.com/inyogeshwar/kobrix-code">GitHub</a>
+        <a href="https://github.com/inyogeshwar/kobrix-code">Repository</a>
+        <a href="https://github.com/inyogeshwar/kobrix-code/releases">Releases</a>
+        <a href="https://github.com/inyogeshwar/kobrix-code/blob/main/LICENSE">License</a>
+        <a href="https://github.com/inyogeshwar/kobrix-code/blob/main/CONTRIBUTING.md">Contributing</a>
       </div>
     </div>
   </footer>
 
   <script>
-    const root = document.documentElement;
-    const saved = localStorage.getItem('kobrix-theme');
-    if (saved) root.setAttribute('data-theme', saved);
-    document.getElementById('themeToggle').addEventListener('click', () => {
-      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-      root.setAttribute('data-theme', next);
-      localStorage.setItem('kobrix-theme', next);
-    });
+    (function () {
+      const key = 'kobrix-theme';
+      const saved = localStorage.getItem(key);
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      document.getElementById('themeToggle').addEventListener('click', function () {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem(key, next);
+      });
+    })();
   </script>
 </body>
 </html>
