@@ -167,6 +167,9 @@ fun ChatScreen(
     onAttachUri: (Uri) -> String = { "" }
 ) {
     val p = LocalKobrixPalette.current
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val isCompactPhone = screenWidthDp < 360
+    val composerOuterPad = if (isCompactPhone) 10.dp else 14.dp
     var input by remember { mutableStateOf("") }
     var composerFocused by remember { mutableStateOf(false) }
     var showPlusTools by remember { mutableStateOf(false) }
@@ -522,17 +525,31 @@ fun ChatScreen(
                 )
             }
 
-            // Floating Rounded Composer Bar (Matches Batch 1-3 Composer)
-            Surface(
+            // Floating Rounded Composer Bar (Adaptive & Elevated across all screen sizes)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = p.inputPillBg,
-                border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.28f)),
-                shadowElevation = 5.dp
+                    .padding(horizontal = composerOuterPad, vertical = if (isCompactPhone) 8.dp else 10.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp),
+                    shape = RoundedCornerShape(if (isCompactPhone) 24.dp else 28.dp),
+                    color = p.inputPillBg,
+                    border = BorderStroke(
+                        width = if (composerFocused || isBusy) 1.2.dp else 1.dp,
+                        color = if (composerFocused || isBusy) p.crimsonPrimary.copy(alpha = 0.55f) else p.cardStroke
+                    ),
+                    shadowElevation = if (composerFocused || isBusy) 10.dp else 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = if (isCompactPhone) 12.dp else 14.dp,
+                            vertical = if (isCompactPhone) 8.dp else 10.dp
+                        )
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -565,17 +582,19 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // '+' Attach & Quick Tools Menu (matches 245167.mp4 11:13)
+                        // '+' Attach & Quick Tools Menu
                         Box {
                             Surface(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(if (isCompactPhone) 32.dp else 36.dp)
                                     .clickable { showPlusTools = !showPlusTools },
                                 shape = CircleShape,
-                                color = p.cardElevated
+                                color = p.cardElevated,
+                                border = BorderStroke(1.dp, p.dividerHairline),
+                                shadowElevation = 2.dp
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Tools", tint = p.textPrimary, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.Add, contentDescription = "Tools", tint = p.textPrimary, modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp))
                                 }
                             }
                             DropdownMenu(
@@ -625,26 +644,32 @@ fun ChatScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 5.dp else 8.dp)
                             ) {
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f, fill = false)
+                                        .widthIn(min = 0.dp)
                                         .clickable(onClick = onOpenModelSheet),
                                     shape = CircleShape,
                                     color = p.cardElevated,
-                                    border = BorderStroke(1.dp, p.cardStroke)
+                                    border = BorderStroke(1.dp, p.cardStroke),
+                                    shadowElevation = 2.dp
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(
+                                            horizontal = if (isCompactPhone) 9.dp else 12.dp,
+                                            vertical = if (isCompactPhone) 6.dp else 7.dp
+                                        ),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             text = "${activeModelDisplayName.ifBlank { "Select model" }} · ${reasoningEffort.label}",
-                                            fontSize = 12.5.sp,
+                                            fontSize = if (isCompactPhone) 11.5.sp else 12.5.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = p.textPrimary,
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
@@ -654,14 +679,20 @@ fun ChatScreen(
                                     modifier = Modifier.clickable(onClick = onCycleMode),
                                     shape = CircleShape,
                                     color = p.cardElevated,
-                                    border = BorderStroke(1.dp, p.cardStroke)
+                                    border = BorderStroke(1.dp, p.cardStroke),
+                                    shadowElevation = 2.dp
                                 ) {
                                     Text(
                                         text = agentMode.label,
-                                        fontSize = 12.5.sp,
+                                        fontSize = if (isCompactPhone) 11.5.sp else 12.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = p.textPrimary,
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(
+                                            horizontal = if (isCompactPhone) 9.dp else 13.dp,
+                                            vertical = if (isCompactPhone) 6.dp else 7.dp
+                                        )
                                     )
                                 }
                             }
@@ -671,12 +702,12 @@ fun ChatScreen(
                             Spacer(Modifier.weight(1f))
                         }
 
-                        // Send / Stop Button with tactile spring feedback
+                        // Send / Stop Button with tactile spring feedback & elevation
                         val canSend = input.isNotBlank()
                         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         Surface(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(if (isCompactPhone) 36.dp else 40.dp)
                                 .clickable {
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                     if (isBusy) {
@@ -693,20 +724,25 @@ fun ChatScreen(
                                 canSend -> p.crimsonPrimary
                                 else -> p.cardElevated
                             },
-                            shadowElevation = if (canSend || isBusy) 4.dp else 0.dp,
-                            border = if (isBusy) BorderStroke(1.5.dp, p.textPrimary) else null
+                            shadowElevation = if (canSend || isBusy) 6.dp else 2.dp,
+                            border = when {
+                                isBusy -> BorderStroke(1.5.dp, p.textPrimary)
+                                !canSend -> BorderStroke(1.dp, p.dividerHairline)
+                                else -> null
+                            }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     if (isBusy) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
                                     contentDescription = if (isBusy) "Stop" else "Send",
                                     tint = if (isBusy || canSend) Color.White else p.textMuted,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size(if (isCompactPhone) 18.dp else 19.dp)
                                 )
                             }
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -954,14 +990,17 @@ private fun AgentOrchestrationStrip(
 @Composable
 private fun UserPillBubble(text: String) {
     val p = LocalKobrixPalette.current
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val maxBubbleWidth = (screenWidthDp * 0.78f).dp.coerceIn(220.dp, 520.dp)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 290.dp),
+            modifier = Modifier.widthIn(max = maxBubbleWidth),
             shape = RoundedCornerShape(22.dp),
-            color = p.userBubbleBg
+            color = p.userBubbleBg,
+            shadowElevation = 2.dp
         ) {
             Text(
                 text = text,

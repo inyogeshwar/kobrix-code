@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -464,59 +463,36 @@ fun ProvidersScreen(
         var apiKey by remember { mutableStateOf("") }
         var customModelsCsv by remember { mutableStateOf("") }
         var kind by remember { mutableStateOf("openai") }
-        val gatewayTemplates = remember {
-            listOf(
-                Triple("OmniRoute", "http://127.0.0.1:20128/v1", "openai"),
-                Triple("9Router", "http://127.0.0.1:20128/v1", "openai"),
-                Triple("FreeLLM API", "http://127.0.0.1:3000/v1", "openai"),
-                Triple("Ollama", "http://127.0.0.1:11434/v1", "openai"),
-                Triple("LM Studio", "http://127.0.0.1:1234/v1", "openai"),
-                Triple("Custom API", "https://", "openai")
-            )
-        }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
             containerColor = p.cardBg,
-            title = { Text("Add custom provider / gateway", fontWeight = FontWeight.Bold) },
+            title = { Text("Add custom provider", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Quick gateway templates", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        gatewayTemplates.forEach { (tplName, tplUrl, tplKind) ->
-                            val selected = name == tplName && baseUrl == tplUrl
-                            Surface(
-                                shape = CircleShape,
-                                color = if (selected) p.crimsonSoft else p.cardElevated,
-                                border = BorderStroke(1.dp, if (selected) p.crimsonPrimary else p.cardStroke),
-                                modifier = Modifier.clickable {
-                                    name = if (tplName == "Custom API") "" else tplName
-                                    baseUrl = tplUrl
-                                    kind = tplKind
-                                }
-                            ) {
-                                Text(
-                                    tplName,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (selected) p.crimsonPrimary else p.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
                     Text(
-                        "Connect OmniRoute, 9Router, FreeLLM API, Ollama, or any OpenAI/Anthropic-compatible endpoint. Models auto-fetch on save.",
-                        fontSize = 11.sp,
+                        "Connect any OpenAI-compatible or Anthropic-compatible API endpoint (cloud or local server). Available models auto-fetch on save.",
+                        fontSize = 11.5.sp,
                         color = p.textMuted
                     )
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Provider name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it }, label = { Text("Base URL (e.g. .../v1)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Provider name") },
+                        placeholder = { Text("e.g. My Custom API") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = baseUrl,
+                        onValueChange = { baseUrl = it },
+                        label = { Text("Base URL") },
+                        placeholder = { Text("https://api.example.com/v1") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text("API style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("openai" to "Chat", "responses" to "Response", "anthropic" to "Anthropic").forEach { (k, label) ->
@@ -526,7 +502,14 @@ fun ProvidersScreen(
                                 border = BorderStroke(1.dp, if (kind == k) p.crimsonPrimary else p.cardStroke),
                                 modifier = Modifier.clickable { kind = k }
                             ) {
-                                Text(label, fontSize = 12.sp, color = if (kind == k) p.crimsonPrimary else p.textPrimary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                Text(
+                                    label,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    color = if (kind == k) p.crimsonPrimary else p.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
                             }
                         }
                     }
