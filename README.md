@@ -281,12 +281,12 @@ Release APK output: `app/build/outputs/apk/release/app-release.apk`
 
 ## Star History
 
-<a href="https://star-history.com/#inyogeshwar/kobrix-code&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=inyogeshwar/kobrix-code&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=inyogeshwar/kobrix-code&type=Date" />
-    <img alt="Kobrix Code Star History Chart" src="https://api.star-history.com/svg?repos=inyogeshwar/kobrix-code&type=Date" width="100%" />
-  </picture>
+<a href="https://www.star-history.com/?repos=inyogeshwar%2Fkobrix-code&type=timeline&releases=&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=inyogeshwar/kobrix-code&type=timeline&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=inyogeshwar/kobrix-code&type=timeline&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=inyogeshwar/kobrix-code&type=timeline&legend=bottom-right" width="100%" />
+ </picture>
 </a>
 
 ---
