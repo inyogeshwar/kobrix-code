@@ -937,6 +937,81 @@ private fun SettingsTopicSheetContent(
                             }
                         }
                     }
+                    // Live Installed Packages Inventory
+                    var pkgScan by remember { mutableStateOf<List<String>>(emptyList()) }
+                    var pkgScanning by remember { mutableStateOf(false) }
+                    val scanInstalled: () -> Unit = {
+                        pkgScanning = true
+                        tcScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val filesDir = context.filesDir
+                            val found = mutableListOf<String>()
+                            val checks = listOf(
+                                "bash" to listOf("bootstrap/usr/bin/bash", "sandbox/ubuntu-rootfs/bin/bash", "sandbox/ubuntu-rootfs/usr/bin/bash"),
+                                "node" to listOf("bootstrap/usr/bin/node", "sandbox/ubuntu-rootfs/usr/bin/node", "sandbox/ubuntu-rootfs/usr/local/bin/node"),
+                                "npm" to listOf("bootstrap/usr/bin/npm", "sandbox/ubuntu-rootfs/usr/bin/npm", "sandbox/ubuntu-rootfs/usr/local/bin/npm"),
+                                "pnpm" to listOf("bootstrap/usr/bin/pnpm", "sandbox/ubuntu-rootfs/usr/local/bin/pnpm"),
+                                "python3" to listOf("bootstrap/usr/bin/python3", "sandbox/ubuntu-rootfs/usr/bin/python3"),
+                                "git" to listOf("bootstrap/usr/bin/git", "sandbox/ubuntu-rootfs/usr/bin/git"),
+                                "gh" to listOf("bootstrap/usr/bin/gh", "sandbox/ubuntu-rootfs/usr/bin/gh", "sandbox/ubuntu-rootfs/usr/local/bin/gh"),
+                                "curl" to listOf("bootstrap/usr/bin/curl", "sandbox/ubuntu-rootfs/usr/bin/curl"),
+                                "ffmpeg" to listOf("bootstrap/usr/bin/ffmpeg", "sandbox/ubuntu-rootfs/usr/bin/ffmpeg"),
+                                "craft-anything" to listOf("sandbox/ubuntu-rootfs/usr/local/bin/craft-anything", "sandbox/ubuntu-rootfs/opt/craft-anything/craft-anything"),
+                                "rea" to listOf("sandbox/ubuntu-rootfs/usr/local/bin/rea", "sandbox/ubuntu-rootfs/opt/rea-npm/node_modules/.bin/rea"),
+                                "android-sdk" to listOf("sandbox/ubuntu-rootfs/opt/android-sdk/.kobrix-ready")
+                            )
+                            checks.forEach { (label, rels) ->
+                                if (rels.any { java.io.File(filesDir, it).exists() }) found.add(label)
+                            }
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                pkgScan = found
+                                pkgScanning = false
+                            }
+                        }
+                    }
+                    androidx.compose.runtime.LaunchedEffect(toolchains) { scanInstalled() }
+                    Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Installed Packages (${pkgScan.size})",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp,
+                                    color = p.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = scanInstalled, enabled = !pkgScanning) {
+                                    Text(if (pkgScanning) "Scanning..." else "Refresh", fontSize = 12.sp, color = p.crimsonPrimary)
+                                }
+                            }
+                            if (pkgScan.isEmpty()) {
+                                Text("No bootstrap/PRoot packages detected yet.", fontSize = 12.sp, color = p.textMuted)
+                            } else {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    pkgScan.forEach { pkg ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = p.emeraldSoft,
+                                            border = BorderStroke(1.dp, p.emeraldBadge.copy(alpha = 0.35f))
+                                        ) {
+                                            Text(
+                                                "✓ $pkg",
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = p.emeraldBadge,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -975,6 +1050,81 @@ private fun SettingsTopicSheetContent(
                                 Icon(Icons.Rounded.Delete, contentDescription = "Delete package", tint = p.crimsonPrimary, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Delete ${tc.name}", fontSize = 11.5.sp, color = p.crimsonPrimary)
+                            }
+                        }
+                    }
+                    // Live Installed Packages Inventory
+                    var pkgScan by remember { mutableStateOf<List<String>>(emptyList()) }
+                    var pkgScanning by remember { mutableStateOf(false) }
+                    val scanInstalled: () -> Unit = {
+                        pkgScanning = true
+                        tcScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val filesDir = context.filesDir
+                            val found = mutableListOf<String>()
+                            val checks = listOf(
+                                "bash" to listOf("bootstrap/usr/bin/bash", "sandbox/ubuntu-rootfs/bin/bash", "sandbox/ubuntu-rootfs/usr/bin/bash"),
+                                "node" to listOf("bootstrap/usr/bin/node", "sandbox/ubuntu-rootfs/usr/bin/node", "sandbox/ubuntu-rootfs/usr/local/bin/node"),
+                                "npm" to listOf("bootstrap/usr/bin/npm", "sandbox/ubuntu-rootfs/usr/bin/npm", "sandbox/ubuntu-rootfs/usr/local/bin/npm"),
+                                "pnpm" to listOf("bootstrap/usr/bin/pnpm", "sandbox/ubuntu-rootfs/usr/local/bin/pnpm"),
+                                "python3" to listOf("bootstrap/usr/bin/python3", "sandbox/ubuntu-rootfs/usr/bin/python3"),
+                                "git" to listOf("bootstrap/usr/bin/git", "sandbox/ubuntu-rootfs/usr/bin/git"),
+                                "gh" to listOf("bootstrap/usr/bin/gh", "sandbox/ubuntu-rootfs/usr/bin/gh", "sandbox/ubuntu-rootfs/usr/local/bin/gh"),
+                                "curl" to listOf("bootstrap/usr/bin/curl", "sandbox/ubuntu-rootfs/usr/bin/curl"),
+                                "ffmpeg" to listOf("bootstrap/usr/bin/ffmpeg", "sandbox/ubuntu-rootfs/usr/bin/ffmpeg"),
+                                "craft-anything" to listOf("sandbox/ubuntu-rootfs/usr/local/bin/craft-anything", "sandbox/ubuntu-rootfs/opt/craft-anything/craft-anything"),
+                                "rea" to listOf("sandbox/ubuntu-rootfs/usr/local/bin/rea", "sandbox/ubuntu-rootfs/opt/rea-npm/node_modules/.bin/rea"),
+                                "android-sdk" to listOf("sandbox/ubuntu-rootfs/opt/android-sdk/.kobrix-ready")
+                            )
+                            checks.forEach { (label, rels) ->
+                                if (rels.any { java.io.File(filesDir, it).exists() }) found.add(label)
+                            }
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                pkgScan = found
+                                pkgScanning = false
+                            }
+                        }
+                    }
+                    androidx.compose.runtime.LaunchedEffect(toolchains) { scanInstalled() }
+                    Surface(shape = RoundedCornerShape(18.dp), color = p.cardBg, border = BorderStroke(1.dp, p.cardStroke)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Installed Packages (${pkgScan.size})",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp,
+                                    color = p.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = scanInstalled, enabled = !pkgScanning) {
+                                    Text(if (pkgScanning) "Scanning..." else "Refresh", fontSize = 12.sp, color = p.crimsonPrimary)
+                                }
+                            }
+                            if (pkgScan.isEmpty()) {
+                                Text("No bootstrap/PRoot packages detected yet.", fontSize = 12.sp, color = p.textMuted)
+                            } else {
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    pkgScan.forEach { pkg ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = p.emeraldSoft,
+                                            border = BorderStroke(1.dp, p.emeraldBadge.copy(alpha = 0.35f))
+                                        ) {
+                                            Text(
+                                                "✓ $pkg",
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = p.emeraldBadge,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

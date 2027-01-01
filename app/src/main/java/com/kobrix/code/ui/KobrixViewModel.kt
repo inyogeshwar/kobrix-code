@@ -118,7 +118,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     private val _reasoningEffort = MutableStateFlow(repo.getReasoningEffort())
     val reasoningEffort: StateFlow<ReasoningEffort> = _reasoningEffort.asStateFlow()
 
-    private val _executionTarget = MutableStateFlow(ExecutionTarget.LOCAL_SANDBOX)
+    private val _executionTarget = MutableStateFlow(
+        if (bootstrap.isReady() || sandbox.isUbuntuReady()) ExecutionTarget.PROOT_CLI
+        else ExecutionTarget.LOCAL_SANDBOX
+    )
     val executionTarget: StateFlow<ExecutionTarget> = _executionTarget.asStateFlow()
 
     private val _sshProfile = MutableStateFlow(repo.loadSshProfile())
@@ -894,7 +897,13 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveCustomSkill(name: String, description: String, body: String) {
-        KobrixWorkspaceLoader.saveWorkspaceSkill(workspace.activeDir(), name, description, body)
+        KobrixWorkspaceLoader.saveWorkspaceSkill(
+            workspaceDir = workspace.activeDir(),
+            rawName = name,
+            description = description,
+            body = body,
+            context = getApplication()
+        )
         com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "skill_installed")
         refreshWorkspaceConfig()
         refreshFiles()
@@ -970,8 +979,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                         workspaceDir = workspace.activeDir(),
                         rawName = inferredName,
                         description = "Imported from $usedUrl",
-                        body = downloaded
+                        body = downloaded,
+                        context = getApplication()
                     )
+                    com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "skill_installed")
                     inferredName
                 }
             }

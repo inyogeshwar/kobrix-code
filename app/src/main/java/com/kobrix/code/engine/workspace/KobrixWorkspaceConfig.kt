@@ -90,6 +90,44 @@ object KobrixWorkspaceLoader {
 
     @Volatile
     private var cachedBuiltInSkills: List<WorkspaceSkill>? = null
+    private var cachedGlobalSkills: List<WorkspaceSkill>? = null
+
+    fun invalidateGlobalSkillsCache() {
+        cachedGlobalSkills = null
+    }
+
+    fun globalSkillsDir(context: Context): File =
+        File(context.filesDir, "global-skills").apply { mkdirs() }
+
+    private fun loadGlobalSkills(context: Context): List<WorkspaceSkill> {
+        cachedGlobalSkills?.let { return it }
+        val root = globalSkillsDir(context)
+        val out = mutableListOf<WorkspaceSkill>()
+        root.listFiles()?.filter { it.isDirectory }?.forEach { sub ->
+            val skillFile = File(sub, "SKILL.md")
+            if (skillFile.exists() && skillFile.isFile) {
+                runCatching {
+                    val raw = skillFile.readText()
+                    val name = Regex("(?m)^name:\\s*([^\\r\\n]+)").find(raw.take(400))
+                        ?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'') ?: sub.name
+                    val desc = Regex("(?m)^description:\\s*([^\\r\\n]+)").find(raw.take(600))
+                        ?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'') ?: "Global Kobrix skill"
+                    out.add(
+                        WorkspaceSkill(
+                            id = sub.name,
+                            name = name,
+                            description = "$desc [global]",
+                            content = raw,
+                            sourcePath = skillFile.absolutePath
+                        )
+                    )
+                }
+            }
+        }
+        val sorted = out.sortedBy { it.name.lowercase() }
+        cachedGlobalSkills = sorted
+        return sorted
+    }
 
     @Volatile
     private var cachedRawBuiltInPlugins: List<PluginSpec>? = null
@@ -175,9 +213,10 @@ object KobrixWorkspaceLoader {
         val enabledPlugins = allPlugins.filter { it.enabled }
 
         val workspaceSkills = loadSkills(workspaceDir)
+        val globalSkills = if (context != null) loadGlobalSkills(context) else emptyList()
         val pluginSkills = enabledPlugins.flatMap { it.skills }
         val builtInSkills = if (context != null) loadBuiltInAssetSkills(context) else emptyList()
-        val combinedSkills = (workspaceSkills + pluginSkills + builtInSkills).distinctBy { it.name.lowercase() }
+        val combinedSkills = (workspaceSkills + globalSkills + pluginSkills + builtInSkills).distinctBy { it.name.lowercase() }
 
         val workspaceRules = loadWorkspaceRules(workspaceDir)
         val pluginRules = enabledPlugins.flatMap { it.rules }
@@ -706,7 +745,13 @@ object KobrixWorkspaceLoader {
         }
     }
 
-    fun saveWorkspaceSkill(workspaceDir: File, rawName: String, description: String, body: String): File {
+    fun saveWorkspaceSkill(
+        workspaceDir: File,
+        rawName: String,
+        description: String,
+        body: String,
+        context: Context? = null
+    ): File {
         val slug = rawName.lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-').ifBlank { "custom-skill" }
         val dir = File(workspaceDir, ".kobrix/skills/$slug").apply { mkdirs() }
         val file = File(dir, "SKILL.md")
@@ -724,6 +769,14 @@ object KobrixWorkspaceLoader {
             """.trimIndent()
         }
         file.writeText(finalContent)
+        // Mirror to global-skills store so it stays available across ALL projects without re-downloading
+        if (context != null) {
+            runCatching {
+                val gDir = File(globalSkillsDir(context), slug).apply { mkdirs() }
+                File(gDir, "SKILL.md").writeText(finalContent)
+                invalidateGlobalSkillsCache()
+            }
+        }
         return file
     }
 
