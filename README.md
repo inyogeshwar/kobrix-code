@@ -4,75 +4,72 @@
     <img alt="Kobrix Code — Autonomous AI Coding Agent for Android" src="docs/banner-light.svg" width="100%">
   </picture>
 
-  <h3>An autonomous AI coding agent, multi-tab code editor, inline media player, and mobile dev studio — right on your phone.</h3>
+  <br>
+
+  <h3>Autonomous AI coding agent, multi-tab code editor, browser &amp; Linux/SSH dev studio — right in your pocket.</h3>
 
   <p>
-    <a href="https://inyogeshwar.github.io/kobrix-code/">
-      <img alt="Visit Website" src="https://img.shields.io/badge/Website-Live_Now-C81E3D?style=for-the-badge&logo=googlechrome&logoColor=white">
-    </a>
-    <a href="https://inyogeshwar.github.io/kobrix-code/docs.html">
-      <img alt="Read Documentation" src="https://img.shields.io/badge/Docs-Read_Guide-7F52FF?style=for-the-badge&logo=readthedocs&logoColor=white">
-    </a>
     <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
       <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.8.5-18181B?style=for-the-badge&logo=android&logoColor=white">
+    </a>
+    <a href="https://inyogeshwar.github.io/kobrix-code/">
+      <img alt="Visit Website" src="https://img.shields.io/badge/Website-Live_Now-E11D48?style=for-the-badge&logo=googlechrome&logoColor=white">
+    </a>
+    <a href="https://inyogeshwar.github.io/kobrix-code/docs.html">
+      <img alt="Read Documentation" src="https://img.shields.io/badge/Docs-Read_Guide-2563EB?style=for-the-badge&logo=readthedocs&logoColor=white">
     </a>
     <a href="https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1">
       <img alt="Kobrix Bootstrap Slim" src="https://img.shields.io/badge/Bootstrap_Slim-158_MB-10B981?style=for-the-badge&logo=linux&logoColor=white">
     </a>
   </p>
 
+  <!-- Live GitHub Stats -->
   <p>
-    <a href="LICENSE">
-      <img alt="License Apache-2.0" src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square">
-    </a>
-    <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
-    <img alt="Universal APK" src="https://img.shields.io/badge/ABI-Universal_(arm64%20|%20v7a%20|%20x86)-0F172A?style=flat-square">
-    <img alt="Kotlin & Compose" src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white">
-    <img alt="R8 Hardened" src="https://img.shields.io/badge/Build-R8_Hardened-18181B?style=flat-square">
     <a href="https://github.com/inyogeshwar/kobrix-code/releases">
-      <img alt="GitHub Releases" src="https://img.shields.io/github/v/release/inyogeshwar/kobrix-code?style=flat-square&color=C81E3D">
+      <img alt="Total Downloads" src="https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=downloads&color=10B981&logo=github">
+    </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/stargazers">
+      <img alt="GitHub Stars" src="https://img.shields.io/github/stars/inyogeshwar/kobrix-code?style=flat-square&label=stars&color=F59E0B&logo=github">
+    </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/network/members">
+      <img alt="GitHub Forks" src="https://img.shields.io/github/forks/inyogeshwar/kobrix-code?style=flat-square&label=forks&color=3B82F6&logo=github">
+    </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
+      <img alt="Latest Release" src="https://img.shields.io/github/v/release/inyogeshwar/kobrix-code?style=flat-square&label=release&color=E11D48">
+    </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/issues">
+      <img alt="Open Issues" src="https://img.shields.io/github/issues/inyogeshwar/kobrix-code?style=flat-square&color=6366F1">
+    </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/commits/main">
+      <img alt="Last Commit" src="https://img.shields.io/github/last-commit/inyogeshwar/kobrix-code?style=flat-square&color=52525B">
+    </a>
+  </p>
+
+  <!-- Platform & Tech Badges -->
+  <p>
+    <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+    <img alt="Universal ABI" src="https://img.shields.io/badge/ABI-arm64%20%7C%20v7a%20%7C%20x86%20%7C%20x86__64-0F172A?style=flat-square">
+    <img alt="Kotlin & Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white">
+    <img alt="Languages" src="https://img.shields.io/badge/Languages-13_%2B_RTL-0EA5E9?style=flat-square">
+    <a href="LICENSE">
+      <img alt="License Apache-2.0" src="https://img.shields.io/badge/License-Apache_2.0-52525B?style=flat-square">
     </a>
     <a href="DESIGN.md">
-      <img alt="DESIGN.md" src="https://img.shields.io/badge/Spec-DESIGN.md-FB4D6D?style=flat-square">
+      <img alt="DESIGN.md" src="https://img.shields.io/badge/Spec-DESIGN.md-18181B?style=flat-square">
     </a>
   </p>
 
   <p>
-    <a href="https://inyogeshwar.github.io/kobrix-code/">Website</a> ·
-    <a href="https://inyogeshwar.github.io/kobrix-code/docs.html">Docs</a> ·
+    <a href="#screenshots">Screenshots</a> ·
     <a href="#features">Features</a> ·
-    <a href="#universal-plugins-skills--mcp">Ecosystem</a> ·
-    <a href="#skill-store">Skill Store</a> ·
+    <a href="#ecosystem">Ecosystem</a> ·
+    <a href="#universal-plugins-skills--mcp">Plugins &amp; MCP</a> ·
+    <a href="#privacy--security">Privacy</a> ·
+    <a href="#downloads">Downloads</a> ·
     <a href="#build-from-source">Build</a> ·
-    <a href="#contributing">Contributing</a> ·
     <a href="#license">License</a>
   </p>
 </div>
-
----
-
-## Website & Documentation
-
-| Resource | Link | What's inside |
-| :--- | :--- | :--- |
-| **Official Website** | **[inyogeshwar.github.io/kobrix-code](https://inyogeshwar.github.io/kobrix-code/)** | Product showcase, dark/light theme switcher, universal APK downloads, and feature overview |
-| **Documentation Hub** | **[inyogeshwar.github.io/kobrix-code/docs.html](https://inyogeshwar.github.io/kobrix-code/docs.html)** | Searchable guides covering setup, BYOK providers, skills, MCP servers, SSH, and Linux bootstrap |
-| **Design Spec** | **[`DESIGN.md`](DESIGN.md)** | Visual tokens, palette roles, typography hierarchy, and UI guardrails |
-| **PC Companion & VS Code** | **[`inyogeshwar/kobrix-for-pc`](https://github.com/inyogeshwar/kobrix-for-pc)** | Lightweight Node 20+ browser studio & VS Code extension |
-| **Browser Bridge (MV3)** | **[`inyogeshwar/kobrix-browser-extension`](https://github.com/inyogeshwar/kobrix-browser-extension)** | Chrome/Edge/Brave extension & PC bridge (`ws://127.0.0.1:4097/browser`) |
-| **Language Packs (13 + RTL)** | **[`inyogeshwar/kobrix-languages`](https://github.com/inyogeshwar/kobrix-languages)** | Runtime translation packs (`en`, `hi`, `bn`, `es`, `ar` RTL, `fr`, `de`, `ja`, etc.) |
-| **Plugin Registry** | **[`inyogeshwar/kobrix-plugins`](https://github.com/inyogeshwar/kobrix-plugins)** | Official plugin manifests & `SKILL.md` bundles |
-| **Analytics Console** | **[`inyogeshwar/kobrix-analytics`](https://github.com/inyogeshwar/kobrix-analytics)** | Cloudflare Worker + D1 telemetry & crash reporting console |
-
----
-
-## Why Kobrix Code?
-
-Most mobile coding tools are either basic text editors or thin chat wrappers. **Kobrix Code** brings a complete autonomous agent runtime, real phone folder binding, multi-tab editing, inline image/video playback, and optional Linux/SSH execution into a fast **~2.8 MB Universal APK** (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`).
-
-- **Bring Your Own Keys (BYOK):** Zero pre-added clutter. Search the provider catalog or add any custom OpenAI/Anthropic-compatible endpoint, then fetch live models with real context windows.
-- **Work in Your Real Folders:** Pick any project folder on your phone (`/storage/emulated/0/...`) — every read, edit, terminal command, and diff checkpoint stays scoped strictly to that folder.
-- **Slim & Hardened:** No heavy plaintext prompt playbooks or bundled skill packs inside the APK. Core prompts are compiled into Kotlin bytecode and R8-obfuscated; skills load dynamically from the remote Skill Store or GitHub.
 
 ---
 
@@ -82,9 +79,20 @@ Most mobile coding tools are either basic text editors or thin chat wrappers. **
   <img src="docs/assets/screenshots/03-chat-todo-live.jpg" width="19%" alt="Live Todo Checklist">
   <img src="docs/assets/screenshots/04-chat-build-diff.jpg" width="19%" alt="Tool Diff & Watch Live">
   <img src="docs/assets/screenshots/08-code-editor.jpg" width="19%" alt="Multi-Tab Code Editor">
-  <img src="docs/assets/screenshots/09-linux-terminal.jpg" width="19%" alt="Ubuntu PRoot Terminal">
+  <img src="docs/assets/screenshots/09-linux-terminal.jpg" width="19%" alt="Linux PRoot Terminal">
   <img src="docs/assets/screenshots/14-dark-settings.jpg" width="19%" alt="Dark Mode Settings">
 </p>
+
+---
+
+## Why Kobrix Code?
+
+Most mobile coding apps are either basic text editors or thin chat wrappers. **Kobrix Code** packs a complete autonomous agent runtime, real phone-folder binding, multi-tab code editing, live diff checkpoints, built-in browser tools, and optional Linux/SSH execution inside a fast **2.97 MB Universal APK**.
+
+- **Bring Your Own Keys (BYOK):** Zero pre-added clutter. Connect any OpenAI- or Anthropic-compatible provider, fetch live models with real context windows, and switch mid-session.
+- **Real Project Folders:** Bind directly to any folder on your phone (`/storage/emulated/0/...`) — every read, edit, diff, and terminal command stays scoped strictly to your workspace.
+- **Bootstrap-First & Slim:** No heavy plaintext playbooks inside the APK. Core agent logic is R8-hardened, while Linux tooling, languages, and skills load cleanly on demand.
+- **13 Languages + RTL:** Runtime translation packs with 100% key parity across English, Hindi, Bengali, Spanish, Arabic (RTL), French, German, Portuguese, Russian, Japanese, Indonesian, Turkish, and Persian (RTL).
 
 ---
 
@@ -94,34 +102,49 @@ Most mobile coding tools are either basic text editors or thin chat wrappers. **
   <tr>
     <td width="50%" valign="top">
       <h4>Autonomous Agent Loop</h4>
-      Parallel tool calls, surgical patch/edit checkpoints with 1-tap revert, live focus/steps strip, subagent orchestration, and granular permission controls.
+      Parallel tool calls, surgical edit checkpoints with 1-tap revert, live Todo checklist &amp; progress bar, subagent orchestration, adaptive streaming, and granular permission controls.
     </td>
     <td width="50%" valign="top">
       <h4>Multi-Tab Code Editor</h4>
-      Open-file tabs bar (up to 8 tabs), quick filter search, line-numbered Edit/Preview toggle, syntax highlighting, Save with undo checkpoints, and Delete.
+      Open up to 8 tabs with quick filter search, syntax highlighting, line numbers, code zoom-in/out, Markdown Preview ↔ Edit toggle, Save with undo checkpoints, and Delete.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>Full Markdown &amp; Inline Media</h4>
-      Rendered preview ↔ raw edit for <code>AGENTS.md</code>, <code>DESIGN.md</code>, <code>SKILL.md</code>, <code>MEMORY.md</code>, and <code>.mdx/.mdc</code>. View images fullscreen and play <code>.mp4/.webm</code> videos right inside chat.
+      <h4>Search, Vision &amp; Image Gen</h4>
+      Multimodal image attachments, free web search cascade + BYOK keys (Tavily, Exa, Firecrawl, Brave), and OpenAI-compatible image generation toggle (<code>/v1/images/generations</code>).
     </td>
     <td width="50%" valign="top">
       <h4>Interactive AI Browser</h4>
-      Multi-tab WebView with dark/light sync, hardware rendering (zero white blink), ad-shield, bookmarks, history, downloads, and DOM tools.
+      Multi-tab hardware-accelerated WebView with dark/light sync, bookmarks, history, downloads, and DOM automation tools — plus optional PC Chrome Bridge extension.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h4>Focused Composer &amp; Live Mascot</h4>
-      Clean idle bar (<code>+</code> attach &amp; Send); Model/Effort and Mode pills appear smoothly when focused or typing. A live mascot patrols above the composer while the agent runs.
+      <h4>Linux Bootstrap &amp; SSH VPS</h4>
+      Standalone <strong>Kobrix Bootstrap Slim (158 MB)</strong>, live Installed Packages inventory with uninstall controls, and multi-host SSH VPS manager with direct AI chat and BouncyCastle <code>ssh-ed25519</code> support.
     </td>
     <td width="50%" valign="top">
-      <h4>Optional Linux &amp; SSH</h4>
-      Standalone <strong>Kobrix Bootstrap Slim (158 MB)</strong>, optional Ubuntu PRoot container, Android/Godot 4 support, and multi-host SSH VPS workspace manager.
+      <h4>Global Skills &amp; MCP</h4>
+      Cached Global Skills Store shared across projects (no repeated re-downloads), one-tap MCP Edit &amp; live connection <strong>Test</strong> button, and automatic rule/skill discovery.
     </td>
   </tr>
 </table>
+
+---
+
+## Ecosystem
+
+Kobrix Code is split into 6 focused, open repositories so the Android APK stays ultra-small and fast:
+
+| Repository | Purpose | Stars |
+| :--- | :--- | :---: |
+| **[`kobrix-code`](https://github.com/inyogeshwar/kobrix-code)** | Main Android AI coding agent & dev studio (`com.kobrix.code`) | ![Stars](https://img.shields.io/github/stars/inyogeshwar/kobrix-code?style=flat-square&label=) |
+| **[`kobrix-languages`](https://github.com/inyogeshwar/kobrix-languages)** | 13 runtime translation packs + RTL (`en`, `hi`, `bn`, `es`, `ar`, `fa`, `ja`, ...) | ![Stars](https://img.shields.io/github/stars/inyogeshwar/kobrix-languages?style=flat-square&label=) |
+| **[`kobrix-plugins`](https://github.com/inyogeshwar/kobrix-plugins)** | Official plugin manifests & `SKILL.md` bundles | ![Stars](https://img.shields.io/github/stars/inyogeshwar/kobrix-plugins?style=flat-square&label=) |
+| **[`kobrix-browser-extension`](https://github.com/inyogeshwar/kobrix-browser-extension)** | Chrome/Edge/Brave MV3 extension & PC bridge (`ws://127.0.0.1:4097/browser`) | ![Stars](https://img.shields.io/github/stars/inyogeshwar/kobrix-browser-extension?style=flat-square&label=) |
+| **[`kobrix-for-pc`](https://github.com/inyogeshwar/kobrix-for-pc)** | Zero-dependency Node 20+ browser studio & VS Code extension | ![Stars](https://img.shields.io/github/stars/inyogeshwar/kobrix-for-pc?style=flat-square&label=) |
+| **[`kobrix-analytics`](https://github.com/inyogeshwar/kobrix-analytics)** | Self-hosted Cloudflare Worker + D1 telemetry & crash console | ![Stars](https://img.shields.io/github/stars/inyogeshwar/kobrix-analytics?style=flat-square&label=) |
 
 ---
 
@@ -142,27 +165,25 @@ Drop any repository into Kobrix Code — it automatically discovers rules, skill
 
 ---
 
-## Skill Store
+## Privacy & Security
 
-Install curated playbooks directly inside **Settings → Plugins, skills & MCP → + Skill → Store** (powered by [`skills-store/index.json`](skills-store/index.json)), create your own Markdown skill, or paste any GitHub repo/URL:
-
-- `android-build` — Kotlin/Compose architecture, Gradle builds & verification
-- `godot-mobile` — Godot 4.x GDScript 2.0, mobile performance & headless checks
-- `web-fullstack` — React/Next.js, REST/SQL design & mobile-first UI
-- `motion-graphics` — Choreography, easing curves, kinetic typography & H.264 MP4 rendering
-- `design-md` — Visual design tokens (`DESIGN.md`) companion to `AGENTS.md`
-- `security-audit` — OWASP, workspace boundaries & secret-redaction checks
-- `systematic-debugging` — Evidence-first root-cause debugging
-- `code-review` — Severity-ranked reviews with lifecycle & test checks
+| Data Category | Collected? | Notes |
+| :--- | :---: | :--- |
+| API Keys & Auth Tokens | **No** | Stored strictly in your local encrypted vault |
+| Chat History, Prompts & Code | **No** | Never leaves your device |
+| Workspace File Paths | **No** | Scoped strictly inside the phone |
+| Anonymous Device Hash & Model | Optional | Used for DAU/WAU/MAU & crash debugging (toggleable in Settings) |
+| Custom Provider Name & Host | Optional | Hostname only (e.g. `openrouter.ai`) — paths/keys stripped |
+| Crash Exception & Top Stack | Optional | Helps fix startup/runtime crashes quickly |
 
 ---
 
 ## Downloads
 
-| Package | Size | Description |
+| Package | Size | Details |
 | :--- | :--- | :--- |
-| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **~2.8 MB** | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
-| **[Kobrix Bootstrap Slim](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)** | **158 MB** | Optional fast on-device Linux toolchain (download only if needed) |
+| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **2.97 MB** | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
+| **[Kobrix Bootstrap Slim](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)** | **158 MB** | Optional on-device Linux toolchain (download only if needed) |
 
 ---
 
@@ -171,7 +192,8 @@ Install curated playbooks directly inside **Settings → Plugins, skills & MCP �
 ```bash
 git clone https://github.com/inyogeshwar/kobrix-code.git
 cd kobrix-code
-./gradlew testDebugUnitTest assembleRelease --no-daemon
+./gradlew testDebugUnitTest --no-daemon
+./gradlew assembleRelease --no-daemon
 ```
 
 Release APK output: `app/build/outputs/apk/release/app-release.apk`
@@ -180,11 +202,9 @@ Release APK output: `app/build/outputs/apk/release/app-release.apk`
 
 ## Contributing & Community
 
-Contributions, bug reports, remote skills, and documentation improvements are always welcome!
-
 - **[Contributing Guide](CONTRIBUTING.md)** — Setup, branching, PR checklist, and coding standards
-- **[Code of Conduct](CODE_OF_CONDUCT.md)** — Community standards (Contributor Covenant v2.1)
-- **[Security Policy](SECURITY.md)** — Responsible vulnerability disclosure guidelines
+- **[Code of Conduct](CODE_OF_CONDUCT.md)** — Contributor Covenant v2.1
+- **[Security Policy](SECURITY.md)** — Responsible vulnerability disclosure
 - **[Bug Report](.github/ISSUE_TEMPLATE/bug_report.yml)** & **[Feature Request](.github/ISSUE_TEMPLATE/feature_request.yml)** templates
 
 ---
@@ -192,8 +212,6 @@ Contributions, bug reports, remote skills, and documentation improvements are al
 ## License
 
 Licensed under the **[Apache License 2.0](LICENSE)** — Copyright &copy; 2026 **Kobrix Code** ([@inyogeshwar](https://github.com/inyogeshwar)).
-
-You are free to use, modify, and distribute this software under the terms of the Apache 2.0 license, with explicit copyright and patent grants.
 
 ---
 
