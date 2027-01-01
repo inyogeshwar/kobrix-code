@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.jsch)
+    // Required for ssh-ed25519 / curve25519-sha256 on Android (JSch needs an EdDSA provider)
+    implementation(libs.bouncycastle.provider)
     implementation(libs.commons.compress)
     implementation(libs.xz)
     testImplementation("junit:junit:4.13.2")
