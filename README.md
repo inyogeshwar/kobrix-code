@@ -76,6 +76,16 @@
 
 ---
 
+## Feature Tour (Video)
+
+<div align="center">
+  <video src="https://raw.githubusercontent.com/inyogeshwar/kobrix-code/main/docs/assets/kobrix-code-promo.mp4" controls preload="metadata" width="100%"></video>
+  <br>
+  <sub>1080p feature walkthrough (26s) — <a href="https://github.com/inyogeshwar/kobrix-code/raw/main/docs/assets/kobrix-code-promo.mp4">Download MP4 (1.90 MB)</a></sub>
+</div>
+
+---
+
 ## Screenshots
 
 ### AI Agent & Chat

@@ -1003,6 +1003,23 @@ td:first-child {
   color: var(--ink);
 }
 
+/* Embedded Promo Video */
+.video-frame {
+  margin-top: 24px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #09090d;
+  box-shadow: var(--shadow-lg);
+}
+
+.video-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
 /* Screenshot Showcase Gallery */
 .shot-grid {
   display: grid;
