@@ -462,6 +462,11 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     // ─── Sessions ────────────────────────────────────────────────────
 
     fun openSession(session: ChatSessionSummary) {
+        val sameRunningSession = _activeSession.value?.id == session.id && harness.isBusy.value
+        if (sameRunningSession) {
+            navigateTo(KobrixDestination.CHAT)
+            return
+        }
         switchWorkspace(
             name = session.workspaceName,
             externalPath = session.folderPath.takeIf { it.startsWith("/") }

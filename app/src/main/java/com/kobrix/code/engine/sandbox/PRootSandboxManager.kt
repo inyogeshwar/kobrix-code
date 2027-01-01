@@ -56,14 +56,19 @@ class PRootSandboxManager(private val context: Context) {
 
     fun isCraftReady(): Boolean =
         File(rootfsDir, "usr/local/bin/craft-anything").exists() ||
-            File(rootfsDir, "opt/craft-anything/craft-anything").exists()
+            File(rootfsDir, "opt/craft-anything/craft-anything").exists() ||
+            File(rootfsDir, "opt/craft-anything/package.json").exists() ||
+            File(rootfsDir, "root/.local/bin/craft-anything").exists()
 
     fun isReaReady(): Boolean =
         File(rootfsDir, "usr/local/bin/rea").exists() ||
-            File(rootfsDir, "opt/rea-npm/node_modules/.bin/rea").exists()
+            File(rootfsDir, "opt/rea-npm/node_modules/.bin/rea").exists() ||
+            File(rootfsDir, "opt/rea-npm/package.json").exists() ||
+            File(rootfsDir, "root/.local/bin/rea").exists()
 
     fun isApkBuildKitReady(): Boolean =
-        File(rootfsDir, "opt/android-sdk/.kobrix-ready").exists()
+        File(rootfsDir, "opt/android-sdk/.kobrix-ready").exists() ||
+            (File(rootfsDir, "opt/android-sdk/build-tools").exists() && File(rootfsDir, "opt/android-sdk/platforms").exists())
 
     fun statusSummary(): String = when {
         isUbuntuReady() -> buildString {

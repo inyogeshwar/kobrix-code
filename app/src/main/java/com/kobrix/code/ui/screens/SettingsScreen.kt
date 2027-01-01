@@ -1874,11 +1874,16 @@ private fun SettingsTopicSheetContent(
                             "ubuntu-proot" -> listOf(java.io.File(filesDir, "sandbox/ubuntu-rootfs"))
                             "craft-anything" -> listOf(
                                 java.io.File(filesDir, "sandbox/ubuntu-rootfs/opt/craft-anything"),
-                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/root/.local/share/craft-anything")
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/usr/local/bin/craft-anything"),
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/root/.local/bin/craft-anything")
                             )
                             "rea-agents" -> listOf(
-                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/opt/rea"),
-                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/usr/local/lib/node_modules/rea")
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/opt/rea-npm"),
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/usr/local/bin/rea"),
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/root/.local/bin/rea")
+                            )
+                            "apk-buildkit" -> listOf(
+                                java.io.File(filesDir, "sandbox/ubuntu-rootfs/opt/android-sdk")
                             )
                             else -> emptyList()
                         }

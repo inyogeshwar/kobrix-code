@@ -316,7 +316,9 @@ class AgentHarness(
         val job = scope.launch {
             try {
                 runAgentLoop(assistantMsgId, provider, baseOverride, modelId, apiKey, mode, target, providers)
-                if (repo.isDoneVoiceEnabled()) {
+                // Do not announce completion while any background subagent is still running
+                val subagentsStillRunning = _subagents.value.any { it.status == SubagentStatus.RUNNING }
+                if (!subagentsStillRunning && repo.isDoneVoiceEnabled()) {
                     doneVoice.speak("Your task is completed.")
                 }
             } catch (t: Throwable) {
