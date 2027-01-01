@@ -1107,12 +1107,65 @@ td:first-child {
     position: static;
   }
 
+  .header-inner {
+    height: auto;
+    padding: 10px 16px 0;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .nav-actions {
+    flex: 0 0 auto;
+    gap: 8px;
+  }
+
   .nav-links {
+    display: flex;
+    order: 3;
+    width: calc(100% + 32px);
+    margin: 0 -16px;
+    padding: 9px 16px;
+    border-top: 1px solid var(--border);
+    gap: 18px;
+    font-size: 13px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+
+  .nav-links::-webkit-scrollbar {
     display: none;
   }
 }
 
 @media (max-width: 520px) {
+  .brand {
+    font-size: 14.5px;
+    gap: 8px;
+  }
+
+  .btn-sm {
+    height: 33px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .theme-btn {
+    width: 33px;
+    height: 33px;
+  }
+
+  .docs-layout {
+    padding: 20px 16px 48px;
+  }
+
   .metrics-grid {
     grid-template-columns: 1fr;
   }
