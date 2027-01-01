@@ -58,6 +58,11 @@
 | **Official Website** | **[inyogeshwar.github.io/kobrix-code](https://inyogeshwar.github.io/kobrix-code/)** | Product showcase, dark/light theme switcher, universal APK downloads, and feature overview |
 | **Documentation Hub** | **[inyogeshwar.github.io/kobrix-code/docs.html](https://inyogeshwar.github.io/kobrix-code/docs.html)** | Searchable guides covering setup, BYOK providers, skills, MCP servers, SSH, and Linux bootstrap |
 | **Design Spec** | **[`DESIGN.md`](DESIGN.md)** | Visual tokens, palette roles, typography hierarchy, and UI guardrails |
+| **PC Companion & VS Code** | **[`inyogeshwar/kobrix-for-pc`](https://github.com/inyogeshwar/kobrix-for-pc)** | Lightweight Node 20+ browser studio & VS Code extension |
+| **Browser Bridge (MV3)** | **[`inyogeshwar/kobrix-browser-extension`](https://github.com/inyogeshwar/kobrix-browser-extension)** | Chrome/Edge/Brave extension & PC bridge (`ws://127.0.0.1:4097/browser`) |
+| **Language Packs (13 + RTL)** | **[`inyogeshwar/kobrix-languages`](https://github.com/inyogeshwar/kobrix-languages)** | Runtime translation packs (`en`, `hi`, `bn`, `es`, `ar` RTL, `fr`, `de`, `ja`, etc.) |
+| **Plugin Registry** | **[`inyogeshwar/kobrix-plugins`](https://github.com/inyogeshwar/kobrix-plugins)** | Official plugin manifests & `SKILL.md` bundles |
+| **Analytics Console** | **[`inyogeshwar/kobrix-analytics`](https://github.com/inyogeshwar/kobrix-analytics)** | Cloudflare Worker + D1 telemetry & crash reporting console |
 
 ---
 
