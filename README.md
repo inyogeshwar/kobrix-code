@@ -28,6 +28,9 @@
     <a href="https://github.com/inyogeshwar/kobrix-code/releases">
       <img alt="Total Downloads" src="https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=downloads&color=10B981&logo=github">
     </a>
+    <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
+      <img alt="Latest Release Downloads" src="https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/latest/total?style=flat-square&label=latest%20downloads&color=0EA5E9">
+    </a>
     <a href="https://github.com/inyogeshwar/kobrix-code/stargazers">
       <img alt="GitHub Stars" src="https://img.shields.io/github/stars/inyogeshwar/kobrix-code?style=flat-square&label=stars&color=F59E0B&logo=github">
     </a>
@@ -62,12 +65,12 @@
   <p>
     <a href="#screenshots">Screenshots</a> ·
     <a href="#features">Features</a> ·
+    <a href="#architecture">Architecture</a> ·
     <a href="#ecosystem">Ecosystem</a> ·
     <a href="#universal-plugins-skills--mcp">Plugins &amp; MCP</a> ·
     <a href="#privacy--security">Privacy</a> ·
     <a href="#downloads">Downloads</a> ·
-    <a href="#build-from-source">Build</a> ·
-    <a href="#license">License</a>
+    <a href="#star-history">Star History</a>
   </p>
 </div>
 
@@ -75,13 +78,71 @@
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/assets/screenshots/03-chat-todo-live.jpg" width="19%" alt="Live Todo Checklist">
-  <img src="docs/assets/screenshots/04-chat-build-diff.jpg" width="19%" alt="Tool Diff & Watch Live">
-  <img src="docs/assets/screenshots/08-code-editor.jpg" width="19%" alt="Multi-Tab Code Editor">
-  <img src="docs/assets/screenshots/09-linux-terminal.jpg" width="19%" alt="Linux PRoot Terminal">
-  <img src="docs/assets/screenshots/14-dark-settings.jpg" width="19%" alt="Dark Mode Settings">
-</p>
+### AI Agent & Chat
+<table>
+  <tr>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/01-home-chats.jpg" width="100%" alt="Sessions Home">
+      <br><sub><b>Sessions Home</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/03-chat-todo-live.jpg" width="100%" alt="Live Todo Checklist">
+      <br><sub><b>Live Todo Checklist</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/04-chat-build-diff.jpg" width="100%" alt="Tool Diff & Watch Live">
+      <br><sub><b>Tool Diff &amp; Revert</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/05-chat-code-attachments.jpg" width="100%" alt="Attachments & Code">
+      <br><sub><b>Rich Attachments</b></sub>
+    </td>
+  </tr>
+</table>
+
+### Code Editor, Terminal & Browser
+<table>
+  <tr>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/08-code-editor.jpg" width="100%" alt="Multi-Tab Code Editor">
+      <br><sub><b>Multi-Tab Editor</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/09-linux-terminal.jpg" width="100%" alt="Linux PRoot Terminal">
+      <br><sub><b>Linux Terminal</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/10-browser-control.jpg" width="100%" alt="AI Browser Control">
+      <br><sub><b>Interactive Browser</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/11-mcp-edit-test.jpg" width="100%" alt="MCP Edit & Test">
+      <br><sub><b>MCP Edit &amp; Live Test</b></sub>
+    </td>
+  </tr>
+</table>
+
+### Providers, APIs & Dark Mode
+<table>
+  <tr>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/06-model-picker.jpg" width="100%" alt="Model Picker">
+      <br><sub><b>Model Picker</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/12-search-image-apis.jpg" width="100%" alt="Search & Image APIs">
+      <br><sub><b>Search &amp; Image APIs</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/14-dark-settings.jpg" width="100%" alt="Dark Mode Settings">
+      <br><sub><b>Dark Mode Settings</b></sub>
+    </td>
+    <td width="25%" align="center">
+      <img src="docs/assets/screenshots/16-execution-engines.jpg" width="100%" alt="Execution Engines">
+      <br><sub><b>Execution Engines</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -133,6 +194,24 @@ Most mobile coding apps are either basic text editors or thin chat wrappers. **K
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["Jetpack Compose UI<br/>(Chat · Editor · Terminal · Browser)"] --> VM["KobrixViewModel"]
+  VM --> Agent["AgentHarness<br/>(Loop · Todo · Subagents · Checkpoints)"]
+  Agent --> LLM["BYOK AI Providers<br/>(OpenAI · Anthropic · Custom)"]
+  Agent --> FS["Scoped Phone Workspace<br/>(/storage/emulated/0/...)"]
+  Agent --> Term["Linux Bootstrap / PRoot<br/>(158 MB Slim Runtime)"]
+  Agent --> SSH["SSH VPS Host<br/>(JSch + BouncyCastle ed25519)"]
+  Agent --> MCP["MCP Servers &amp; Global Skills<br/>(kobrix-plugins)"]
+  Agent --> Web["Web Search &amp; Browser Bridge<br/>(kobrix-browser-extension)"]
+  VM --> I18n["Runtime Language Packs<br/>(13 + RTL · kobrix-languages)"]
+  VM --> Stats["Opt-in Telemetry &amp; Crashes<br/>(Cloudflare Worker + D1)"]
+```
+
+---
+
 ## Ecosystem
 
 Kobrix Code is split into 6 focused, open repositories so the Android APK stays ultra-small and fast:
@@ -180,10 +259,10 @@ Drop any repository into Kobrix Code — it automatically discovers rules, skill
 
 ## Downloads
 
-| Package | Size | Details |
-| :--- | :--- | :--- |
-| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **2.97 MB** | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
-| **[Kobrix Bootstrap Slim](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)** | **158 MB** | Optional on-device Linux toolchain (download only if needed) |
+| Package | Size | Downloads | Details |
+| :--- | :--- | :---: | :--- |
+| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **2.97 MB** | ![Downloads](https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=&color=10B981) | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
+| **[Kobrix Bootstrap Slim](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)** | **158 MB** | — | Optional on-device Linux toolchain (download only if needed) |
 
 ---
 
@@ -197,6 +276,18 @@ cd kobrix-code
 ```
 
 Release APK output: `app/build/outputs/apk/release/app-release.apk`
+
+---
+
+## Star History
+
+<a href="https://star-history.com/#inyogeshwar/kobrix-code&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=inyogeshwar/kobrix-code&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=inyogeshwar/kobrix-code&type=Date" />
+    <img alt="Kobrix Code Star History Chart" src="https://api.star-history.com/svg?repos=inyogeshwar/kobrix-code&type=Date" width="100%" />
+  </picture>
+</a>
 
 ---
 
