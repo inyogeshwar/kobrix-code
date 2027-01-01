@@ -1,0 +1,39 @@
+1
+00:00:00,200 --> 00:00:04,400
+Meet Kobrix Code — an autonomous AI coding studio on Android.
+Universal 2.97 MB APK. 13 languages with RTL. BYOK and private.
+
+2
+00:00:04,600 --> 00:00:07,500
+Run a full autonomous agent loop with parallel tool calls
+and strict phone-folder workspace scoping.
+
+3
+00:00:07,500 --> 00:00:10,400
+Track every step with a live Todo checklist,
+surgical edit diffs, and one-tap revert.
+
+4
+00:00:10,600 --> 00:00:13,500
+Code, build, and run anywhere with an 8-tab
+syntax-highlighted editor and live Markdown preview.
+
+5
+00:00:13,500 --> 00:00:16,400
+Powered by a 158 MB Linux Bootstrap
+and direct AI chat on SSH VPS hosts.
+
+6
+00:00:16,600 --> 00:00:19,300
+Browse and automate with live DOM tools
+and a built-in one-tap MCP connection test.
+
+7
+00:00:19,300 --> 00:00:21,900
+Plus a free web search cascade
+and BYOK image generation APIs.
+
+8
+00:00:22,100 --> 00:00:25,900
+Build faster right from your phone.
+Download Kobrix Code v1.8.5 on GitHub.

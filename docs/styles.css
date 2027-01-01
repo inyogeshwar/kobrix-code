@@ -1013,11 +1013,20 @@ td:first-child {
   box-shadow: var(--shadow-lg);
 }
 
-.video-frame video {
+.video-frame video,
+.video-frame iframe {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.video-caption {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink-muted);
+  text-align: center;
 }
 
 /* Screenshot Showcase Gallery */
