@@ -10,7 +10,7 @@
 
   <p>
     <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
-      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.8.5-18181B?style=for-the-badge&logo=android&logoColor=white">
+      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.8.6-18181B?style=for-the-badge&logo=android&logoColor=white">
     </a>
     <a href="https://inyogeshwar.github.io/kobrix-code/">
       <img alt="Visit Website" src="https://img.shields.io/badge/Website-Live_Now-E11D48?style=for-the-badge&logo=googlechrome&logoColor=white">

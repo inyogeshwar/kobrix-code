@@ -577,6 +577,13 @@ class ProviderCatalogRepository(private val context: Context) {
         prefs.edit().putString("app_language_code", code.trim().ifBlank { "en" }).apply()
     }
 
+    fun hasSeenOnboarding(): Boolean =
+        prefs.getBoolean("onboarding_seen_v1", false)
+
+    fun setOnboardingSeen(seen: Boolean = true) {
+        prefs.edit().putBoolean("onboarding_seen_v1", seen).apply()
+    }
+
     // --- Opt-In Anonymous Analytics (kobrix-analytics, OFF by default) ---
     fun isAnalyticsOptIn(): Boolean =
         prefs.getBoolean("analytics_opt_in", true)

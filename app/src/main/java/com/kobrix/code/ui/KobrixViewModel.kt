@@ -898,6 +898,32 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private val _showOnboarding = MutableStateFlow(!repo.hasSeenOnboarding())
+    val showOnboarding: StateFlow<Boolean> = _showOnboarding.asStateFlow()
+
+    fun dismissOnboarding() {
+        repo.setOnboardingSeen(true)
+        _showOnboarding.value = false
+    }
+
+    fun reopenOnboarding() {
+        _showOnboarding.value = true
+    }
+
+    fun saveCustomAgent(name: String, description: String, body: String, readOnly: Boolean = false) {
+        KobrixWorkspaceLoader.saveWorkspaceAgent(
+            workspaceDir = workspace.activeDir(),
+            rawName = name,
+            description = description,
+            systemPrompt = body,
+            readOnly = readOnly,
+            context = getApplication()
+        )
+        com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "skill_installed")
+        refreshWorkspaceConfig()
+        refreshFiles()
+    }
+
     fun saveCustomSkill(name: String, description: String, body: String) {
         KobrixWorkspaceLoader.saveWorkspaceSkill(
             workspaceDir = workspace.activeDir(),
@@ -995,28 +1021,57 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    @Volatile
+    private var cachedSkillStore: List<Triple<String, String, String>>? = null
+
     fun fetchSkillStoreCatalog(onResult: (List<Triple<String, String, String>>) -> Unit) {
+        val cacheFile = java.io.File(app.filesDir, "skill-store-cache.json")
+        // 1. Return memory or disk cache IMMEDIATELY so the Store opens instantaneously
+        cachedSkillStore?.takeIf { it.isNotEmpty() }?.let { onResult(it) }
+            ?: run {
+                if (cacheFile.exists()) {
+                    val disk = runCatching { parseSkillStoreJson(cacheFile.readText()) }.getOrDefault(emptyList())
+                    if (disk.isNotEmpty()) {
+                        cachedSkillStore = disk
+                        onResult(disk)
+                    }
+                }
+            }
+        // 2. Refresh quietly in background
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) {
+            val fresh = withContext(Dispatchers.IO) {
                 runCatching {
                     val url = "https://raw.githubusercontent.com/inyogeshwar/kobrix-code/main/skills-store/index.json"
                     val req = Request.Builder().url(url).header("User-Agent", "KobrixCode").get().build()
                     httpClient.newCall(req).execute().use { r ->
                         if (!r.isSuccessful) error("HTTP ${r.code}")
                         val body = r.body?.string().orEmpty()
-                        val root = json.parseToJsonElement(body).jsonObject
-                        root["skills"]?.jsonArray?.mapNotNull { el ->
-                            val o = el.jsonObject
-                            val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                            val desc = o["description"]?.jsonPrimitive?.content.orEmpty()
-                            val file = o["file"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                            Triple(name, desc, "https://raw.githubusercontent.com/inyogeshwar/kobrix-code/main/$file")
-                        }.orEmpty()
+                        val parsed = parseSkillStoreJson(body)
+                        if (parsed.isNotEmpty()) {
+                            runCatching { cacheFile.writeText(body) }
+                        }
+                        parsed
                     }
                 }.getOrDefault(emptyList())
             }
-            onResult(list)
+            if (fresh.isNotEmpty()) {
+                cachedSkillStore = fresh
+                onResult(fresh)
+            } else if (cachedSkillStore == null) {
+                onResult(emptyList())
+            }
         }
+    }
+
+    private fun parseSkillStoreJson(body: String): List<Triple<String, String, String>> {
+        val root = json.parseToJsonElement(body).jsonObject
+        return root["skills"]?.jsonArray?.mapNotNull { el ->
+            val o = el.jsonObject
+            val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            val desc = o["description"]?.jsonPrimitive?.content.orEmpty()
+            val file = o["file"]?.jsonPrimitive?.content ?: return@mapNotNull null
+            Triple(name, desc, "https://raw.githubusercontent.com/inyogeshwar/kobrix-code/main/$file")
+        }.orEmpty()
     }
 
     fun saveCustomCommand(name: String, description: String, promptBody: String) {
@@ -1218,11 +1273,16 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshWorkspaceConfig() {
-        _workspaceConfig.value = KobrixWorkspaceLoader.load(
-            workspaceDir = workspace.activeDir(),
-            context = app,
-            pluginOverrides = repo.loadPluginEnabledMap()
-        )
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                KobrixWorkspaceLoader.load(
+                    workspaceDir = workspace.activeDir(),
+                    context = app,
+                    pluginOverrides = repo.loadPluginEnabledMap()
+                )
+            }
+            _workspaceConfig.value = loaded
+        }
     }
 
     fun togglePlugin(pluginId: String, enabled: Boolean) {

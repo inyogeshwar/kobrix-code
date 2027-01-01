@@ -156,6 +156,8 @@ fun SettingsScreen(
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (name: String, desc: String, body: String) -> Unit,
+    onSaveCustomAgent: (name: String, desc: String, body: String, readOnly: Boolean) -> Unit = { _, _, _, _ -> },
+    onShowOnboarding: () -> Unit = {},
     onImportSkillFromGitHub: (url: String, onResult: (String) -> Unit) -> Unit = { _, cb -> cb("Unavailable") },
     onFetchSkillStore: (onResult: (List<Triple<String, String, String>>) -> Unit) -> Unit = { cb -> cb(emptyList()) },
     onSaveCustomCommand: (name: String, desc: String, prompt: String) -> Unit = { _, _, _ -> },
@@ -364,6 +366,8 @@ fun SettingsScreen(
                 onRecheckToolchains = onRecheckToolchains,
                 onCreateStarterSkills = onCreateStarterSkills,
                 onSaveCustomSkill = onSaveCustomSkill,
+                onSaveCustomAgent = onSaveCustomAgent,
+                onShowOnboarding = onShowOnboarding,
                 onImportSkillFromGitHub = onImportSkillFromGitHub,
                 onFetchSkillStore = onFetchSkillStore,
                 onSaveCustomCommand = onSaveCustomCommand,
@@ -474,6 +478,8 @@ private fun SettingsTopicSheetContent(
     onRecheckToolchains: () -> Unit,
     onCreateStarterSkills: () -> Unit,
     onSaveCustomSkill: (String, String, String) -> Unit,
+    onSaveCustomAgent: (String, String, String, Boolean) -> Unit,
+    onShowOnboarding: () -> Unit,
     onImportSkillFromGitHub: (String, (String) -> Unit) -> Unit,
     onFetchSkillStore: ((List<Triple<String, String, String>>) -> Unit) -> Unit,
     onSaveCustomCommand: (String, String, String) -> Unit,
@@ -1799,6 +1805,13 @@ private fun SettingsTopicSheetContent(
                     }
                 }
                 Text(com.kobrix.code.engine.core.KobrixI18n.trState("settings_about", "Connection & about"), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+            OutlinedButton(
+                onClick = onShowOnboarding,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, p.cardStroke)
+            ) {
+                Text("Replay Quick Tour (Onboarding)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+            }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2255,6 +2268,7 @@ private fun SettingsTopicSheetContent(
 
     if (showAddSkill) {
         var skillTab by remember { mutableStateOf("store") }
+        var createKind by remember { mutableStateOf("skill") }
         var name by remember { mutableStateOf("") }
         var desc by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
@@ -2262,6 +2276,9 @@ private fun SettingsTopicSheetContent(
         var importMsg by remember { mutableStateOf("") }
         var storeItems by remember { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
         var storeLoading by remember { mutableStateOf(false) }
+        val installedSlugs = remember(workspaceConfig.skills) {
+            workspaceConfig.skills.flatMap { listOf(it.id.lowercase(), it.name.lowercase()) }.toSet()
+        }
 
         androidx.compose.runtime.LaunchedEffect(skillTab) {
             if (skillTab == "store" && storeItems.isEmpty() && !storeLoading) {
@@ -2306,19 +2323,32 @@ private fun SettingsTopicSheetContent(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     storeItems.forEach { (sName, sDesc, rawUrl) ->
+                                        val isInstalled = sName.lowercase() in installedSlugs
                                         Surface(shape = RoundedCornerShape(14.dp), color = p.cardElevated, border = BorderStroke(1.dp, p.cardStroke)) {
                                             Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(sName, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.textPrimary)
                                                     Text(sDesc, fontSize = 11.sp, color = p.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 }
-                                                TextButton(onClick = {
-                                                    importMsg = "Installing $sName…"
-                                                    onImportSkillFromGitHub(rawUrl) { msg ->
-                                                        importMsg = msg
+                                                if (isInstalled) {
+                                                    Surface(shape = CircleShape, color = Color(0x1A10B981)) {
+                                                        Text(
+                                                            "Installed",
+                                                            color = p.emeraldBadge,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 11.5.sp,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                        )
                                                     }
-                                                }) {
-                                                    Text("Install", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                } else {
+                                                    TextButton(onClick = {
+                                                        importMsg = "Installing $sName…"
+                                                        onImportSkillFromGitHub(rawUrl) { msg ->
+                                                            importMsg = msg
+                                                        }
+                                                    }) {
+                                                        Text("Install", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                    }
                                                 }
                                             }
                                         }
@@ -2330,9 +2360,35 @@ private fun SettingsTopicSheetContent(
                             }
                         }
                         "manual" -> {
-                            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Skill name (e.g. rust-audit)") }, singleLine = true)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("skill" to "Skill", "agent" to "Agent Skill").forEach { (k, label) ->
+                                    val sel = createKind == k
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (sel) p.crimsonSoft else p.cardElevated,
+                                        border = BorderStroke(1.dp, if (sel) p.crimsonPrimary else p.cardStroke),
+                                        modifier = Modifier.weight(1f).clickable { createKind = k }
+                                    ) {
+                                        Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (sel) p.crimsonPrimary else p.textMuted)
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it },
+                                label = { Text(if (createKind == "agent") "Agent name (e.g. ui-reviewer)" else "Skill name (e.g. rust-audit)") },
+                                singleLine = true
+                            )
                             OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Short description") }, singleLine = true)
-                            OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Instructions (Markdown)") }, minLines = 3, maxLines = 6)
+                            OutlinedTextField(
+                                value = body,
+                                onValueChange = { body = it },
+                                label = { Text(if (createKind == "agent") "Agent system prompt (Markdown)" else "Instructions (Markdown)") },
+                                minLines = 3,
+                                maxLines = 6
+                            )
                         }
                         else -> {
                             Text(
@@ -2358,9 +2414,15 @@ private fun SettingsTopicSheetContent(
             confirmButton = {
                 when (skillTab) {
                     "manual" -> TextButton(onClick = {
-                        if (name.isNotBlank() && body.isNotBlank()) onSaveCustomSkill(name, desc, body)
+                        if (name.isNotBlank() && body.isNotBlank()) {
+                            if (createKind == "agent") {
+                                onSaveCustomAgent(name, desc, body, false)
+                            } else {
+                                onSaveCustomSkill(name, desc, body)
+                            }
+                        }
                         showAddSkill = false
-                    }) { Text("Create", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
+                    }) { Text(if (createKind == "agent") "Create Agent" else "Create", color = p.crimsonPrimary, fontWeight = FontWeight.SemiBold) }
                     "github" -> TextButton(onClick = {
                         importMsg = "Importing…"
                         onImportSkillFromGitHub(githubUrl) { msg ->

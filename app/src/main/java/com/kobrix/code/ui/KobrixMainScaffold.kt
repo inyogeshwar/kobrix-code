@@ -237,6 +237,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onRecheckToolchains = { vm.recheckToolchains() },
                         onCreateStarterSkills = { vm.createStarterSkillsAndCommands() },
                         onSaveCustomSkill = { n, d, b -> vm.saveCustomSkill(n, d, b) },
+                        onSaveCustomAgent = { n, d, b, ro -> vm.saveCustomAgent(n, d, b, ro) },
+                        onShowOnboarding = { vm.reopenOnboarding() },
                         onImportSkillFromGitHub = { url, cb -> vm.importSkillFromGitHub(url, cb) },
                         onFetchSkillStore = { cb -> vm.fetchSkillStoreCatalog(cb) },
                         onSaveCustomCommand = { n, d, pr -> vm.saveCustomCommand(n, d, pr) },
@@ -589,6 +591,14 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
         if (showSplash) {
             KobrixSplashScreen(onFinished = { vm.dismissSplash() })
         }
+    }
+
+    val showOnboarding by vm.showOnboarding.collectAsState()
+    if (!showSplash && showOnboarding) {
+        com.kobrix.code.ui.components.OnboardingDialog(
+            palette = LocalKobrixPalette.current,
+            onDismiss = { vm.dismissOnboarding() }
+        )
     }
 
     if (showModelSheet) {

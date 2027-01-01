@@ -90,10 +90,48 @@ object KobrixWorkspaceLoader {
 
     @Volatile
     private var cachedBuiltInSkills: List<WorkspaceSkill>? = null
+    @Volatile
     private var cachedGlobalSkills: List<WorkspaceSkill>? = null
+    @Volatile
+    private var cachedGlobalAgents: List<AgentDefinition>? = null
 
     fun invalidateGlobalSkillsCache() {
         cachedGlobalSkills = null
+    }
+
+    fun invalidateGlobalAgentsCache() {
+        cachedGlobalAgents = null
+    }
+
+    fun globalAgentsDir(context: Context): File =
+        File(context.filesDir, "global-agents").apply { mkdirs() }
+
+    private fun loadGlobalAgents(context: Context): List<AgentDefinition> {
+        cachedGlobalAgents?.let { return it }
+        val root = globalAgentsDir(context)
+        val out = mutableListOf<AgentDefinition>()
+        root.listFiles()?.filter { it.isFile && it.extension.equals("md", true) }?.forEach { f ->
+            runCatching {
+                val raw = f.readText()
+                val (fm, body) = splitFrontmatter(raw)
+                val name = fm["name"]?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension
+                val desc = fm["description"]?.takeIf { it.isNotBlank() } ?: "Custom global agent"
+                val ro = fm["read_only"]?.equals("true", true) == true
+                out.add(
+                    AgentDefinition(
+                        name = name,
+                        description = "$desc [global]",
+                        systemPrompt = body.trim().ifBlank { raw },
+                        readOnly = ro,
+                        sourcePath = f.absolutePath,
+                        isBuiltIn = false
+                    )
+                )
+            }
+        }
+        val sorted = out.sortedBy { it.name.lowercase() }
+        cachedGlobalAgents = sorted
+        return sorted
     }
 
     fun globalSkillsDir(context: Context): File =
@@ -223,9 +261,10 @@ object KobrixWorkspaceLoader {
         val combinedRules = (workspaceRules + pluginRules).distinctBy { it.sourcePath }
 
         val workspaceAgents = loadWorkspaceAgents(workspaceDir)
+        val globalAgents = if (context != null) loadGlobalAgents(context) else emptyList()
         val pluginAgents = enabledPlugins.flatMap { it.agents }
         val builtInAgents = defaultBuiltInAgents()
-        val combinedAgents = (workspaceAgents + pluginAgents + builtInAgents).distinctBy { it.name.lowercase() }
+        val combinedAgents = (workspaceAgents + globalAgents + pluginAgents + builtInAgents).distinctBy { it.name.lowercase() }
 
         val pluginMcp = (enabledPlugins.flatMap { it.mcpServers } + loadWorkspaceMcpServers(workspaceDir))
             .distinctBy { it.serverName }
@@ -775,6 +814,37 @@ object KobrixWorkspaceLoader {
                 val gDir = File(globalSkillsDir(context), slug).apply { mkdirs() }
                 File(gDir, "SKILL.md").writeText(finalContent)
                 invalidateGlobalSkillsCache()
+            }
+        }
+        return file
+    }
+
+    fun saveWorkspaceAgent(
+        workspaceDir: File,
+        rawName: String,
+        description: String,
+        systemPrompt: String,
+        readOnly: Boolean = false,
+        context: Context? = null
+    ): File {
+        val slug = rawName.lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-').ifBlank { "custom-agent" }
+        val dir = File(workspaceDir, ".kobrix/agents").apply { mkdirs() }
+        val file = File(dir, "$slug.md")
+        val finalContent = """
+            ---
+            name: $slug
+            description: ${description.ifBlank { "Custom Kobrix agent skill" }}
+            read_only: $readOnly
+            ---
+
+            ${systemPrompt.trim()}
+        """.trimIndent()
+        file.writeText(finalContent)
+        if (context != null) {
+            runCatching {
+                val gFile = File(globalAgentsDir(context), "$slug.md")
+                gFile.writeText(finalContent)
+                invalidateGlobalAgentsCache()
             }
         }
         return file
