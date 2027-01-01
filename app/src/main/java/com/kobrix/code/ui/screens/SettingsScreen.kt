@@ -1556,8 +1556,19 @@ private fun SettingsTopicSheetContent(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Anonymous Usage Stats", fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-                                    Text("Shares only version, language & anonymous hash (zero code/prompts/keys)", fontSize = 11.5.sp, color = p.textMuted)
+                                    Text(
+                                        com.kobrix.code.engine.core.KobrixI18n.trState("settings_analytics", "Anonymous Usage Stats"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = p.textPrimary
+                                    )
+                                    Text(
+                                        com.kobrix.code.engine.core.KobrixI18n.trState(
+                                            "settings_analytics_desc",
+                                            "Sends only device model, Android version, provider host & crash stacks. Never sends API keys or chat history."
+                                        ),
+                                        fontSize = 11.5.sp,
+                                        color = p.textMuted
+                                    )
                                 }
                                 Switch(
                                     checked = analyticsOn,
@@ -1787,7 +1798,7 @@ private fun SettingsTopicSheetContent(
                         )
                     }
                 }
-                Text("Connection & about", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                Text(com.kobrix.code.engine.core.KobrixI18n.trState("settings_about", "Connection & about"), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2757,7 +2768,7 @@ private fun SshRemoteCard(
                     onClick = { onConnect(profile.copy(host = host.trim(), username = user.trim(), password = pw)) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                ) { Text("Connect SSH", color = Color.White) }
+                ) { Text(com.kobrix.code.engine.core.KobrixI18n.trState("ssh_connect", "Connect SSH"), color = Color.White) }
             }
         }
     }

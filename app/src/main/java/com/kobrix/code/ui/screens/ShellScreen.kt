@@ -122,7 +122,12 @@ fun ShellScreen(
                         border = BorderStroke(1.dp, p.darkTerminalBorder),
                         modifier = Modifier.clickable { onRunCommand("clear") }
                     ) {
-                        Text("Clear", fontSize = 11.5.sp, color = Color(0xFFD1D5DB), modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        Text(
+                            com.kobrix.code.engine.core.KobrixI18n.trState("terminal_clear", "Clear"),
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFD1D5DB),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
                     }
                 }
             }

@@ -562,6 +562,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         }
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
+        com.kobrix.code.engine.core.KobrixAnalytics.trackProviderSaved(repo, name, baseUrl)
     }
 
     fun addCustomProvider(name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String = "") {
@@ -583,6 +584,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         )
         repo.setApiKey(id, apiKey)
         repo.setCustomBaseUrl(id, cleanUrl)
+        com.kobrix.code.engine.core.KobrixAnalytics.trackProviderSaved(repo, name, cleanUrl)
         _configuredProviders.update { list -> listOf(entry) + list.filterNot { it.id == id } }
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
