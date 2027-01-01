@@ -13,8 +13,8 @@ android {
         applicationId = "com.kobrix.code"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "1.8.1"
+        versionCode = 38
+        versionName = "1.8.2"
     }
 
     signingConfigs {
@@ -61,6 +61,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+        }
+        resources {
+            excludes += "META-INF/versions/*/OSGI-INF/MANIFEST.MF"
         }
     }
 }

@@ -10,7 +10,7 @@ This guide helps any AI coding agent (Antigravity, Claude Code, Codex, OpenCode,
 - **PC Browser Bridge (MV3 Chrome Extension + Node Server):** `inyogeshwar/kobrix-browser-extension` (`bridge/server.mjs`)
 
 ## Key Source Files
-- `app/build.gradle.kts` — `versionCode` & `versionName` (current: `v1.8.1`, `versionCode = 37`)
+- `app/build.gradle.kts` — `versionCode` & `versionName` (current: `v1.8.2`, `versionCode = 38`)
 - `app/src/main/java/com/kobrix/code/engine/AgentHarness.kt` — Autonomous loop, tools (`web_search`, `web_fetch`, `browser_read`, `generate_image`, `get_current_time`, `todo_read`, `update_steps`, `invoke_subagent`), adaptive streaming throttle (`140ms` / `220ms` > 4k chars), live clock injection
 - `app/src/main/java/com/kobrix/code/engine/core/KobrixPromptProfiles.kt` — Compiled system prompts (kept in bytecode, not plaintext assets)
 - `app/src/main/java/com/kobrix/code/engine/core/KobrixWebEngine.kt` — Multi-engine search (BYOK Tavily/Exa/Firecrawl/Brave + free DDG/Bing/Wikipedia fallback) + SSRF-hardened `safeFetch`
