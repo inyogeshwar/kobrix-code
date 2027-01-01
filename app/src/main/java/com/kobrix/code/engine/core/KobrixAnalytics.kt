@@ -62,6 +62,40 @@ object KobrixAnalytics {
         }
     }
 
+    private val crashClient = OkHttpClient.Builder()
+        .connectTimeout(2, TimeUnit.SECONDS)
+        .readTimeout(2, TimeUnit.SECONDS)
+        .writeTimeout(2, TimeUnit.SECONDS)
+        .build()
+
+    /**
+     * Best-effort synchronous crash report fired from Thread.setDefaultUncaughtExceptionHandler.
+     * Sends only version, Android release, exception class, short message, and top stack frames.
+     */
+    fun reportCrashBlocking(repo: ProviderCatalogRepository, throwable: Throwable) {
+        if (!repo.isAnalyticsOptIn()) return
+        val endpoint = repo.getAnalyticsEndpoint().trim().trimEnd('/')
+        if (!endpoint.startsWith("https://") && !endpoint.startsWith("http://")) return
+        runCatching {
+            val topFrames = throwable.stackTrace.take(5).joinToString(" | ") {
+                "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"
+            }
+            val payload = buildJsonObject {
+                put("app_version", JsonPrimitive(BuildConfig.VERSION_NAME))
+                put("android_ver", JsonPrimitive(android.os.Build.VERSION.RELEASE ?: ""))
+                put("error_type", JsonPrimitive(throwable.javaClass.simpleName.take(80)))
+                put("message", JsonPrimitive((throwable.message ?: "").take(380)))
+                put("stack_top", JsonPrimitive(topFrames.take(580)))
+            }.toString()
+            val req = Request.Builder()
+                .url("$endpoint/api/crash")
+                .header("Content-Type", "application/json")
+                .post(payload.toRequestBody(jsonMedia))
+                .build()
+            crashClient.newCall(req).execute().use { }
+        }
+    }
+
     private fun postReport(repo: ProviderCatalogRepository, endpoint: String, eventName: String): Boolean =
         runCatching {
             val payload = buildJsonObject {

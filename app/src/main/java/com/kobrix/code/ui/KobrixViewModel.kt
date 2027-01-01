@@ -1195,6 +1195,8 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
                 _executionTarget.value = ExecutionTarget.REMOTE_SSH
                 _currentFolder.value = ""
                 refreshFiles()
+                com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "ssh_connected")
+                navigateTo(KobrixDestination.CHAT)
             }.onFailure { err ->
                 _sshConnected.value = false
                 _sshStatus.value = "Failed: ${err.message}"

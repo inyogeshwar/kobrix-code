@@ -291,9 +291,9 @@ fun ChatScreen(
         lastMsg?.thinking?.length,
         lastMsg?.toolExecutions?.size
     ) {
-        if (messages.isNotEmpty()) {
+        if (messages.isNotEmpty() && !listState.isScrollInProgress) {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            if (lastVisible >= messages.lastIndex - 1) {
+            if (lastVisible >= messages.lastIndex) {
                 listState.scrollToItem(messages.lastIndex, 100_000)
             }
         }

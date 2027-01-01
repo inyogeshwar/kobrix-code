@@ -89,6 +89,13 @@ class KobrixApp : Application() {
             mcpClient,
             browserController
         )
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                com.kobrix.code.engine.core.KobrixAnalytics.reportCrashBlocking(catalogRepo, throwable)
+            }
+            previousHandler?.uncaughtException(thread, throwable)
+        }
     }
 
     companion object {
