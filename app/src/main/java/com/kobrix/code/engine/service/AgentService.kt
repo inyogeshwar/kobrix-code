@@ -18,16 +18,34 @@ import com.kobrix.code.MainActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AgentRuntimeRegistry {
     val activeJobs = ConcurrentHashMap<String, Job>()
     val pendingApprovals = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
+    private val stopListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val isCancelling = AtomicBoolean(false)
+
+    fun registerStopListener(listener: () -> Unit) {
+        stopListeners.addIfAbsent(listener)
+    }
+
+    fun unregisterStopListener(listener: () -> Unit) {
+        stopListeners.remove(listener)
+    }
 
     fun cancelAll() {
-        activeJobs.values.forEach { runCatching { it.cancel() } }
-        activeJobs.clear()
-        pendingApprovals.values.forEach { runCatching { it.complete(false) } }
-        pendingApprovals.clear()
+        if (!isCancelling.compareAndSet(false, true)) return
+        try {
+            activeJobs.values.forEach { runCatching { it.cancel() } }
+            activeJobs.clear()
+            pendingApprovals.values.forEach { runCatching { it.complete(false) } }
+            pendingApprovals.clear()
+            stopListeners.forEach { runCatching { it.invoke() } }
+        } finally {
+            isCancelling.set(false)
+        }
     }
 }
 

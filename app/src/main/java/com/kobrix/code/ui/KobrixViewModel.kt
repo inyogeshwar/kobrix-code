@@ -78,6 +78,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
 
     val messages = harness.messages
     val isBusy = harness.isBusy
+    val runningSessionIds = harness.runningSessionIds
     val pendingApproval = harness.pendingApproval
     val pendingQuestion = harness.pendingQuestion
     val activeFocus = harness.activeFocus
@@ -250,6 +251,8 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         appUpdateManager.dismissBanner()
     }
 
+    private var lastRestoredSignature: Triple<String, Int, String>? = null
+
     init {
         _providers.value = repo.loadProviders()
         _mcpServers.value = repo.loadMcpServers()
@@ -277,10 +280,18 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         // Automatically persist live chat messages for active session
+        // without bumping updatedAtMs when merely opening/restoring an existing session.
         viewModelScope.launch {
             messages.collect { list ->
                 val cur = _activeSession.value
                 if (list.isNotEmpty()) {
+                    val lastKey = list.lastOrNull()?.let { "${it.id}:${it.text.length}:${it.toolExecutions.size}:${it.isStreaming}" }.orEmpty()
+                    val sig = Triple(cur.id, list.size, lastKey)
+                    val isRestoreEcho = sig == lastRestoredSignature
+                    if (isRestoreEcho) {
+                        lastRestoredSignature = null
+                        return@collect
+                    }
                     repo.saveSessionMessages(cur.id, list)
                     val firstUserPrompt = list.firstOrNull { it.role == MessageRole.USER }?.text?.trim().orEmpty()
                     val resolvedTitle = if (cur.title == "Untitled session" || cur.title == "New chat") {
@@ -465,7 +476,7 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     // ─── Sessions ────────────────────────────────────────────────────
 
     fun openSession(session: ChatSessionSummary) {
-        val sameRunningSession = _activeSession.value?.id == session.id && harness.isBusy.value
+        val sameRunningSession = _activeSession.value.id == session.id && (harness.isBusy.value || session.id in harness.runningSessionIds.value)
         if (sameRunningSession) {
             navigateTo(KobrixDestination.CHAT)
             return
@@ -474,8 +485,11 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             name = session.workspaceName,
             externalPath = session.folderPath.takeIf { it.startsWith("/") }
         )
+        val restored = repo.loadSessionMessages(session.id)
+        val lastKey = restored.lastOrNull()?.let { "${it.id}:${it.text.length}:${it.toolExecutions.size}:${it.isStreaming}" }.orEmpty()
+        lastRestoredSignature = Triple(session.id, restored.size, lastKey)
         _activeSession.value = session
-        harness.restoreSessionMessages(repo.loadSessionMessages(session.id))
+        harness.restoreSessionMessages(restored)
         navigateTo(KobrixDestination.CHAT)
     }
 
@@ -1330,7 +1344,8 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     // ─── Chat Harness, Files & Terminal ──────────────────────────────
 
     fun sendPrompt(prompt: String) {
-        harness.sendUserPrompt(prompt, _agentMode.value, _executionTarget.value)
+        lastRestoredSignature = null
+        harness.sendUserPrompt(prompt, _agentMode.value, _executionTarget.value, _activeSession.value.id)
     }
 
     fun stopAgent() = harness.stopActiveRun()

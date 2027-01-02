@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +84,7 @@ import com.kobrix.code.ui.theme.LocalKobrixPalette
 @Composable
 fun ChatsHomeScreen(
     sessions: List<ChatSessionSummary>,
+    runningSessionIds: Set<String> = emptySet(),
     workspaces: List<String>,
     executionTarget: ExecutionTarget,
     activeEngineName: String,
@@ -226,10 +228,15 @@ fun ChatsHomeScreen(
                                 ExecutionTarget.REMOTE_SSH -> "SSH remote agent"
                             }
                             Text(
-                                text = "live · $targetTag ($activeEngineName)",
+                                text = buildString {
+                                    append("live · $targetTag ($activeEngineName)")
+                                    if (runningSessionIds.isNotEmpty()) {
+                                        append(" · ${runningSessionIds.size} running")
+                                    }
+                                },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = p.textSecondary,
+                                color = if (runningSessionIds.isNotEmpty()) p.crimsonPrimary else p.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -282,6 +289,7 @@ fun ChatsHomeScreen(
                         items(filtered, key = { it.id }) { item ->
                             SessionCard(
                                 session = item,
+                                isRunning = item.id in runningSessionIds,
                                 onClick = { onOpenSession(item) },
                                 onRename = { renamingSession = item },
                                 onShare = { onShareSession(item) },
@@ -477,6 +485,7 @@ fun ChatsHomeScreen(
 @Composable
 private fun SessionCard(
     session: ChatSessionSummary,
+    isRunning: Boolean = false,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
@@ -504,10 +513,16 @@ private fun SessionCard(
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,
-                color = p.crimsonSoft
+                color = if (isRunning) p.crimsonPrimary.copy(alpha = 0.14f) else p.crimsonSoft
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (session.isLiveCli) {
+                    if (isRunning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.4.dp,
+                            color = p.crimsonPrimary
+                        )
+                    } else if (session.isLiveCli) {
                         Icon(
                             Icons.Rounded.Bolt,
                             contentDescription = null,
@@ -559,11 +574,37 @@ private fun SessionCard(
 
             Spacer(Modifier.width(8.dp))
 
-            Text(
-                text = formatRelativeTime(session.updatedAtMs),
-                fontSize = 12.sp,
-                color = p.textMuted
-            )
+            if (isRunning) {
+                Surface(
+                    shape = CircleShape,
+                    color = p.crimsonPrimary.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, p.crimsonPrimary.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(p.crimsonPrimary, CircleShape)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Running",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = p.crimsonPrimary
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = formatRelativeTime(session.updatedAtMs),
+                    fontSize = 12.sp,
+                    color = p.textMuted
+                )
+            }
 
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {

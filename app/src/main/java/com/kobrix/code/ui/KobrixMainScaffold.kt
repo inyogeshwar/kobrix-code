@@ -63,6 +63,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
     val activeSession by vm.activeSession.collectAsState()
     val messages by vm.messages.collectAsState()
     val isBusy by vm.isBusy.collectAsState()
+    val runningSessionIds by vm.runningSessionIds.collectAsState()
     val activeFocus by vm.activeFocus.collectAsState()
     val agentSteps by vm.agentSteps.collectAsState()
     val subagents by vm.subagents.collectAsState()
@@ -133,6 +134,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                 KobrixDestination.CHATS -> {
                     ChatsHomeScreen(
                         sessions = sessions,
+                        runningSessionIds = runningSessionIds,
                         workspaces = workspaces,
                         executionTarget = executionTarget,
                         activeEngineName = activeProvider?.name ?: selectedProviderId,
@@ -147,7 +149,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onShareSession = { vm.shareSessionTranscript(it) },
                         onExportSession = { sess, uri -> vm.exportSessionZip(sess, uri) },
                         onRefresh = { vm.refreshSessionsAndFiles() },
-                        onOpenBrowser = { vm.openPreview("kobrix://newtab") },
+                        onOpenBrowser = { vm.openPreview("") },
                         onOpenSettings = { vm.navigateTo(KobrixDestination.SETTINGS) },
                         onOpenFilesDrawer = { vm.navigateTo(KobrixDestination.FILES) },
                         onCreateBackup = { vm.createBackupNow() },
@@ -175,7 +177,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         onBackToChats = { vm.navigateBack() },
                         onOpenFiles = { vm.navigateTo(KobrixDestination.FILES) },
                         onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
-                        onOpenBrowser = { vm.openPreview("kobrix://newtab") },
+                        onOpenBrowser = { vm.openPreview("") },
                         onOpenSettings = { vm.navigateTo(KobrixDestination.SETTINGS) },
                         onOpenModelSheet = { showModelSheet = true },
                         onCycleMode = { vm.cycleAgentMode() },
@@ -218,7 +220,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         sshStatus = sshStatus,
                         onBack = { vm.navigateBack() },
                         onOpenProviders = { vm.navigateTo(KobrixDestination.PROVIDERS) },
-                        onOpenBrowser = { vm.openPreview("kobrix://newtab") },
+                        onOpenBrowser = { vm.openPreview("") },
                         onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
                         onToggleDarkTheme = { vm.setDarkTheme(it) },
                         onSelectThemeMode = { vm.setThemeMode(it) },

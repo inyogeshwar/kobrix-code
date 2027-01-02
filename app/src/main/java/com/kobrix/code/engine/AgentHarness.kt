@@ -119,6 +119,17 @@ class AgentHarness(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
+    private val _runningSessionIds = MutableStateFlow<Set<String>>(emptySet())
+    val runningSessionIds: StateFlow<Set<String>> = _runningSessionIds.asStateFlow()
+
+    private val activeRunSessions = ConcurrentHashMap<String, String>()
+
+    init {
+        AgentRuntimeRegistry.registerStopListener {
+            stopActiveRun(fromRegistry = true)
+        }
+    }
+
     private val _pendingApproval = MutableStateFlow<PendingApproval?>(null)
     val pendingApproval: StateFlow<PendingApproval?> = _pendingApproval.asStateFlow()
 
@@ -181,8 +192,12 @@ class AgentHarness(
         _messages.value = restored
     }
 
-    fun stopActiveRun() {
-        AgentRuntimeRegistry.cancelAll()
+    fun stopActiveRun(fromRegistry: Boolean = false) {
+        if (!fromRegistry) {
+            AgentRuntimeRegistry.cancelAll()
+        }
+        activeRunSessions.clear()
+        _runningSessionIds.value = emptySet()
         subagentHandles.values.forEach { runCatching { it.job?.cancel() } }
         _subagents.update { list ->
             list.map {
@@ -230,7 +245,7 @@ class AgentHarness(
         }
     }
 
-    fun sendUserPrompt(prompt: String, mode: AgentMode, target: ExecutionTarget) {
+    fun sendUserPrompt(prompt: String, mode: AgentMode, target: ExecutionTarget, sessionId: String = "default-session") {
         val rawTrimmed = prompt.trim()
         if (rawTrimmed.isEmpty() || _isBusy.value) return
 
@@ -310,6 +325,8 @@ class AgentHarness(
         }
         _activeFocus.value = "Planning response"
         _isBusy.value = true
+        activeRunSessions[runId] = sessionId
+        _runningSessionIds.value = activeRunSessions.values.toSet()
         com.kobrix.code.engine.core.KobrixAnalytics.trackEvent(repo, "chat_sent")
         refreshServiceTaskCount()
 
@@ -330,9 +347,11 @@ class AgentHarness(
                 updateAssistantMsg(assistantMsgId) { it.copy(text = it.text + msg, isStreaming = false) }
             } finally {
                 AgentRuntimeRegistry.activeJobs.remove(runId)
+                activeRunSessions.remove(runId)
+                _runningSessionIds.value = activeRunSessions.values.toSet()
                 _pendingApproval.value = null
-                _isBusy.value = false
-                _activeFocus.value = null
+                _isBusy.value = activeRunSessions.isNotEmpty()
+                if (!_isBusy.value) _activeFocus.value = null
                 refreshServiceTaskCount()
             }
         }

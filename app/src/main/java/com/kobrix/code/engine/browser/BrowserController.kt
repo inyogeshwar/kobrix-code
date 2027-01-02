@@ -75,9 +75,10 @@ class BrowserController(
         .build()
 
     private val webViewsByTab = linkedMapOf<String, WebView>()
-    private var pageLoadDeferred: CompletableDeferred<Unit>? = null
+    private val pageLoadDeferreds = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Unit>>()
 
     private val initialTabId = "tab-1"
+    private val agentTabId = "agent-tab"
     private val _tabs = MutableStateFlow(listOf(BrowserTabState(id = initialTabId)))
     val tabs: StateFlow<List<BrowserTabState>> = _tabs.asStateFlow()
 
@@ -171,20 +172,63 @@ class BrowserController(
 
     // ─── Multi-Tab Management ────────────────────────────────────────
 
-    fun createNewTab(url: String = "kobrix://newtab", incognito: Boolean = false): String {
-        val id = "tab-${System.currentTimeMillis()}"
+    fun createNewTab(
+        url: String = "kobrix://newtab",
+        incognito: Boolean = false,
+        isAgent: Boolean = false,
+        switchToIt: Boolean = true,
+        customId: String? = null
+    ): String {
+        val id = customId ?: "tab-${System.currentTimeMillis()}-${(Math.random() * 1000).toInt()}"
         val tab = BrowserTabState(
             id = id,
-            title = if (incognito) "Incognito" else "New Tab",
+            title = when {
+                isAgent -> "AI Agent"
+                incognito -> "Incognito"
+                else -> "New Tab"
+            },
             url = url,
-            isIncognito = incognito
+            isIncognito = incognito,
+            isAgent = isAgent
         )
-        _tabs.update { (it + tab).takeLast(10) }
-        switchTab(id)
-        if (url != "kobrix://newtab") {
-            navigateManual(url)
+        _tabs.update { current ->
+            val withoutDup = current.filterNot { it.id == id }
+            (withoutDup + tab).takeLast(12)
+        }
+        if (switchToIt) {
+            switchTab(id)
+        }
+        if (url != "kobrix://newtab" && url != "about:blank") {
+            if (switchToIt) {
+                navigateManual(url)
+            } else {
+                loadUrlInTab(id, url)
+            }
         }
         return id
+    }
+
+    /** Dedicated isolated tab for AI agent browser automation so manual tabs stay undisturbed. */
+    fun ensureAgentTab(): String {
+        val existing = _tabs.value.firstOrNull { it.id == agentTabId }
+        if (existing != null) return existing.id
+        return createNewTab(
+            url = "kobrix://newtab",
+            incognito = false,
+            isAgent = true,
+            switchToIt = false,
+            customId = agentTabId
+        )
+    }
+
+    private fun loadUrlInTab(tabId: String, rawUrl: String) {
+        val target = normalizeTarget(rawUrl)
+        updateTab(tabId) { it.copy(url = target, isLoading = true) }
+        if (tabId == _activeTabId.value) _currentUrl.value = target
+        mainHandler.post {
+            val wv = getOrCreateWebView(tabId)
+            wv.loadUrl(target)
+        }
     }
 
     fun switchTab(tabId: String) {
@@ -239,6 +283,8 @@ class BrowserController(
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
+            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 @Suppress("DEPRECATION")
@@ -321,12 +367,32 @@ class BrowserController(
                         recordHistory(resolvedTitle, resolvedUrl)
                     }
 
-                    pageLoadDeferred?.complete(Unit)
-                    pageLoadDeferred = null
+                    pageLoadDeferreds.remove(tabId)?.complete(Unit)
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: android.os.Message?
+                ): Boolean {
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    val parentTab = _tabs.value.firstOrNull { it.id == tabId }
+                    val isAgentParent = parentTab?.isAgent == true
+                    val newTabId = createNewTab(
+                        url = "about:blank",
+                        incognito = parentTab?.isIncognito == true,
+                        isAgent = isAgentParent,
+                        switchToIt = !isAgentParent
+                    )
+                    val newWebView = getOrCreateWebView(newTabId)
+                    transport.webView = newWebView
+                    resultMsg.sendToTarget()
+                    return true
+                }
+
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     if (tabId == _activeTabId.value) _loadProgress.value = newProgress
                 }
@@ -676,19 +742,19 @@ class BrowserController(
 
         _aiActive.value = true
         logAction(action, url.ifBlank { refOrSelector }.ifBlank { direction }.ifBlank { promptMessage })
+        val agentTab = ensureAgentTab()
 
         return try {
             when (action.lowercase()) {
                 "open" -> {
                     require(url.isNotBlank()) { "url is required for open" }
                     val normalized = normalizeTarget(url)
-                    val tabId = _activeTabId.value
                     withContext(Dispatchers.Main) {
-                        val wv = getOrCreateWebView(tabId)
+                        val wv = getOrCreateWebView(agentTab)
                         val waiter = CompletableDeferred<Unit>()
-                        pageLoadDeferred = waiter
-                        updateTab(tabId) { it.copy(url = normalized, isLoading = true) }
-                        _currentUrl.value = normalized
+                        pageLoadDeferreds[agentTab] = waiter
+                        updateTab(agentTab) { it.copy(url = normalized, isLoading = true) }
+                        if (agentTab == _activeTabId.value) _currentUrl.value = normalized
                         if (normalized.startsWith("file://")) {
                             val file = File(URI(normalized))
                             if (file.exists()) {
@@ -704,61 +770,61 @@ class BrowserController(
                         runCatching { withTimeout(12_000) { waiter.await() } }
                         delay(350)
                     }
-                    readSnapshot()
+                    readSnapshot(agentTab)
                 }
 
-                "read" -> readSnapshot()
+                "read" -> readSnapshot(agentTab)
 
                 "click" -> {
                     require(refOrSelector.isNotBlank()) { "selector or ref index is required for click" }
-                    val jsResult = evalJs(buildClickJs(refOrSelector))
+                    val jsResult = evalJs(buildClickJs(refOrSelector), agentTab)
                     delay(700)
-                    "Click result: $jsResult\n\n${readSnapshot()}"
+                    "Click result: $jsResult\n\n${readSnapshot(agentTab)}"
                 }
 
                 "type" -> {
                     require(refOrSelector.isNotBlank()) { "selector or ref index is required for type" }
-                    val resolvedSecret = resolveVaultPlaceholders(text)
-                    val jsResult = evalJs(buildTypeJs(refOrSelector, resolvedSecret, submit))
+                    val resolvedSecret = resolveVaultPlaceholders(text, agentTab)
+                    val jsResult = evalJs(buildTypeJs(refOrSelector, resolvedSecret, submit), agentTab)
                     if (submit) delay(800) else delay(250)
-                    "Type result: $jsResult\n\n${readSnapshot()}"
+                    "Type result: $jsResult\n\n${readSnapshot(agentTab)}"
                 }
 
                 "scroll" -> {
-                    val jsResult = evalJs(buildScrollJs(direction))
+                    val jsResult = evalJs(buildScrollJs(direction), agentTab)
                     delay(350)
-                    "$jsResult\n\n${readSnapshot()}"
+                    "$jsResult\n\n${readSnapshot(agentTab)}"
                 }
 
                 "desktop" -> {
-                    val tabId = _activeTabId.value
+                    val next = !(direction.equals("off", true) || direction.equals("mobile", true))
                     withContext(Dispatchers.Main) {
-                        val next = !(direction.equals("off", true) || direction.equals("mobile", true))
-                        _isDesktopMode.value = next
-                        updateTab(tabId) { it.copy(isDesktop = next) }
-                        val wv = getOrCreateWebView(tabId)
+                        updateTab(agentTab) { it.copy(isDesktop = next) }
+                        if (agentTab == _activeTabId.value) _isDesktopMode.value = next
+                        val wv = getOrCreateWebView(agentTab)
                         applyUserAgent(wv, next)
                         val waiter = CompletableDeferred<Unit>()
-                        pageLoadDeferred = waiter
+                        pageLoadDeferreds[agentTab] = waiter
                         wv.reload()
                         runCatching { withTimeout(10_000) { waiter.await() } }
                         delay(350)
                     }
-                    "Desktop mode = ${_isDesktopMode.value}\n\n${readSnapshot()}"
+                    "Desktop mode = $next\n\n${readSnapshot(agentTab)}"
                 }
 
-                "screenshot" -> captureScreenshot()
+                "screenshot" -> captureScreenshot(agentTab)
 
                 "ask_user" -> {
                     val msg = promptMessage.ifBlank {
                         "Please sign in or complete the required verification in the browser, then tap Resume AI."
                     }
+                    switchTab(agentTab)
                     _watchLiveOpen.value = true
                     val waiter = CompletableDeferred<String>()
                     userResumeDeferred = waiter
                     _pendingUserPrompt.value = msg
                     val note = waiter.await()
-                    "$note\n\n${readSnapshot()}"
+                    "$note\n\n${readSnapshot(agentTab)}"
                 }
 
                 else -> "Unsupported browser action '$action'. Use: open, read, click, type, scroll, desktop, screenshot, ask_user."
@@ -768,9 +834,10 @@ class BrowserController(
         }
     }
 
-    private fun resolveVaultPlaceholders(rawText: String): String {
+    private fun resolveVaultPlaceholders(rawText: String, tabId: String = _activeTabId.value): String {
         if (!rawText.contains("{{saved_password}}") && !rawText.contains("{{saved_username}}")) return rawText
-        val host = runCatching { URI(_currentUrl.value).host.orEmpty().lowercase() }.getOrDefault("")
+        val tabUrl = _tabs.value.firstOrNull { it.id == tabId }?.url ?: _currentUrl.value
+        val host = runCatching { URI(tabUrl).host.orEmpty().lowercase() }.getOrDefault("")
         val vault = repo.loadBrowserLogins()
         val entry = vault.firstOrNull { host.contains(it.domain.lowercase()) || it.domain.lowercase().contains(host) }
             ?: vault.firstOrNull()
@@ -785,21 +852,23 @@ class BrowserController(
         return buyRegex.containsMatchIn(combined)
     }
 
-    private suspend fun readSnapshot(): String {
-        val raw = evalJs(SNAPSHOT_JS)
+    private suspend fun readSnapshot(tabId: String = _activeTabId.value): String {
+        val raw = evalJs(SNAPSHOT_JS, tabId)
+        val tabUrl = _tabs.value.firstOrNull { it.id == tabId }?.url ?: _currentUrl.value
+        val tabDesktop = _tabs.value.firstOrNull { it.id == tabId }?.isDesktop ?: _isDesktopMode.value
         return runCatching {
             val unescaped = if (raw.startsWith("\"") && raw.endsWith("\"")) {
                 JSONObject("{\"v\":$raw}").getString("v")
             } else raw
             val obj = JSONObject(unescaped)
             val title = obj.optString("title", "(untitled)")
-            val url = obj.optString("url", _currentUrl.value)
+            val url = obj.optString("url", tabUrl)
             val text = obj.optString("text", "")
             val items = obj.optJSONArray("items") ?: JSONArray()
             buildString {
                 appendLine("Title: $title")
                 appendLine("URL: $url")
-                appendLine("Desktop: ${_isDesktopMode.value}")
+                appendLine("Desktop: $tabDesktop")
                 appendLine("\nInteractive Elements:")
                 for (i in 0 until items.length()) {
                     val el = items.getJSONObject(i)
@@ -811,8 +880,9 @@ class BrowserController(
         }.getOrElse { raw }
     }
 
-    private suspend fun captureScreenshot(): String = withContext(Dispatchers.Main) {
-        val wv = getOrCreateWebView(_activeTabId.value)
+    private suspend fun captureScreenshot(tabId: String = _activeTabId.value): String = withContext(Dispatchers.Main) {
+        val wv = getOrCreateWebView(tabId)
+        val tabUrl = _tabs.value.firstOrNull { it.id == tabId }?.url ?: _currentUrl.value
         val w = wv.width.coerceAtLeast(1080)
         val h = wv.height.coerceAtLeast(1600)
         if (wv.width == 0 || wv.height == 0) {
@@ -832,11 +902,11 @@ class BrowserController(
             bmp.compress(Bitmap.CompressFormat.PNG, 90, fos)
         }
         bmp.recycle()
-        "Saved screenshot: .kobrix/screenshots/${outFile.name} (${w}x${h}) for URL ${_currentUrl.value}"
+        "Saved screenshot: .kobrix/screenshots/${outFile.name} (${w}x${h}) for URL $tabUrl"
     }
 
-    private suspend fun evalJs(script: String): String = withContext(Dispatchers.Main) {
-        val wv = getOrCreateWebView(_activeTabId.value)
+    private suspend fun evalJs(script: String, tabId: String = _activeTabId.value): String = withContext(Dispatchers.Main) {
+        val wv = getOrCreateWebView(tabId)
         val deferred = CompletableDeferred<String>()
         wv.evaluateJavascript(script) { value -> deferred.complete(value ?: "null") }
         runCatching { withTimeout(8_000) { deferred.await() } }.getOrElse { "JS timeout" }

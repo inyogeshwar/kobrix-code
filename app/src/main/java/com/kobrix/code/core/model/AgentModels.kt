@@ -166,6 +166,7 @@ data class BrowserTabState(
     val url: String = "kobrix://newtab",
     val isDesktop: Boolean = false,
     val isIncognito: Boolean = false,
+    val isAgent: Boolean = false,
     val isLoading: Boolean = false,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false

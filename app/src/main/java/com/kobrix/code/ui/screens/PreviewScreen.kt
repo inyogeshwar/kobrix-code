@@ -180,7 +180,10 @@ fun WebPreviewOverlay(
     var findQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(entryTarget) {
-        if (entryTarget.isNotBlank() && entryTarget != "about:blank") {
+        if (entryTarget.isNotBlank() &&
+            entryTarget != "about:blank" &&
+            entryTarget != "kobrix://newtab"
+        ) {
             browserController.navigateManual(entryTarget)
         }
     }
@@ -947,14 +950,18 @@ private fun ChromeTabSwitcherView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                if (tab.isIncognito) Icons.Rounded.VisibilityOff else Icons.Rounded.Public,
+                                when {
+                                    tab.isAgent -> Icons.Rounded.SmartToy
+                                    tab.isIncognito -> Icons.Rounded.VisibilityOff
+                                    else -> Icons.Rounded.Public
+                                },
                                 contentDescription = null,
-                                tint = chromeBlue,
+                                tint = if (tab.isAgent) Color(0xFFEA4335) else chromeBlue,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = tab.title.ifBlank { "New Tab" },
+                                text = tab.title.ifBlank { if (tab.isAgent) "AI Agent" else "New Tab" },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = chromeInk,
@@ -962,6 +969,21 @@ private fun ChromeTabSwitcherView(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            if (tab.isAgent) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFEA4335).copy(alpha = 0.16f),
+                                    modifier = Modifier.padding(end = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "AI",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFEA4335),
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = "Close tab",
