@@ -1,0 +1,3 @@
+{
+  "install": "sdk=\"${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}\"; if [ ! -f local.properties ] && [ -d \"$sdk\" ]; then printf 'sdk.dir=%s\\n' \"$sdk\" > local.properties; fi; java -version && bash ./gradlew --version"
+}
