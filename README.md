@@ -90,6 +90,23 @@
   </sub>
 </div>
 
+### Launch Reels (YouTube Shorts)
+
+<div align="center">
+  <a href="https://youtube.com/shorts/jFp7KNxdWrM">
+    <img src="docs/assets/kobrix-code-reel-hi-thumb.jpg" alt="Kobrix Code Hindi Launch Reel" width="38%">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://youtube.com/shorts/Ku5H3-pdZhw">
+    <img src="docs/assets/kobrix-code-reel-en-thumb.jpg" alt="Kobrix Code English Launch Reel" width="38%">
+  </a>
+  <br>
+  <sub>
+    <a href="https://youtube.com/shorts/jFp7KNxdWrM"><b>Watch Hindi Short</b></a> ·
+    <a href="https://youtube.com/shorts/Ku5H3-pdZhw"><b>Watch English Short</b></a>
+  </sub>
+</div>
+
 ---
 
 ## Screenshots
