@@ -97,19 +97,21 @@
 ### AI Agent & Chat
 <table>
   <tr>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/01-home-chats.jpg" width="100%" alt="Sessions Home">
       <br><sub><b>Sessions Home</b></sub>
     </td>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/03-chat-todo-live.jpg" width="100%" alt="Live Todo Checklist">
       <br><sub><b>Live Todo Checklist</b></sub>
     </td>
-    <td width="25%" align="center">
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/04-chat-build-diff.jpg" width="100%" alt="Tool Diff & Watch Live">
       <br><sub><b>Tool Diff &amp; Revert</b></sub>
     </td>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/05-chat-code-attachments.jpg" width="100%" alt="Attachments & Code">
       <br><sub><b>Rich Attachments</b></sub>
     </td>
@@ -119,19 +121,21 @@
 ### Code Editor, Terminal & Browser
 <table>
   <tr>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/08-code-editor.jpg" width="100%" alt="Multi-Tab Code Editor">
       <br><sub><b>Multi-Tab Editor</b></sub>
     </td>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/09-linux-terminal.jpg" width="100%" alt="Linux PRoot Terminal">
       <br><sub><b>Linux Terminal</b></sub>
     </td>
-    <td width="25%" align="center">
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/10-browser-control.jpg" width="100%" alt="AI Browser Control">
       <br><sub><b>Interactive Browser</b></sub>
     </td>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/11-mcp-edit-test.jpg" width="100%" alt="MCP Edit & Test">
       <br><sub><b>MCP Edit &amp; Live Test</b></sub>
     </td>
@@ -141,19 +145,21 @@
 ### Providers, APIs & Dark Mode
 <table>
   <tr>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/06-model-picker.jpg" width="100%" alt="Model Picker">
       <br><sub><b>Model Picker</b></sub>
     </td>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/12-search-image-apis.jpg" width="100%" alt="Search & Image APIs">
       <br><sub><b>Search &amp; Image APIs</b></sub>
     </td>
-    <td width="25%" align="center">
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/14-dark-settings.jpg" width="100%" alt="Dark Mode Settings">
       <br><sub><b>Dark Mode Settings</b></sub>
     </td>
-    <td width="25%" align="center">
+    <td width="50%" align="center">
       <img src="docs/assets/screenshots/16-execution-engines.jpg" width="100%" alt="Execution Engines">
       <br><sub><b>Execution Engines</b></sub>
     </td>
@@ -164,7 +170,7 @@
 
 ## Why Kobrix Code?
 
-Most mobile coding apps are either basic text editors or thin chat wrappers. **Kobrix Code** packs a complete autonomous agent runtime, real phone-folder binding, multi-tab code editing, live diff checkpoints, built-in browser tools, and optional Linux/SSH execution inside a fast **2.97 MB Universal APK**.
+Most mobile coding apps are either basic text editors or thin chat wrappers. **Kobrix Code** packs a complete autonomous agent runtime, real phone-folder binding, multi-tab code editing, live diff checkpoints, built-in browser tools, and optional Linux/SSH execution inside a fast **2.98 MB Universal APK**.
 
 - **Bring Your Own Keys (BYOK):** Zero pre-added clutter. Connect any OpenAI- or Anthropic-compatible provider, fetch live models with real context windows, and switch mid-session.
 - **Real Project Folders:** Bind directly to any folder on your phone (`/storage/emulated/0/...`) — every read, edit, diff, and terminal command stays scoped strictly to your workspace.
@@ -175,38 +181,12 @@ Most mobile coding apps are either basic text editors or thin chat wrappers. **K
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Autonomous Agent Loop</h4>
-      Parallel tool calls, surgical edit checkpoints with 1-tap revert, live Todo checklist &amp; progress bar, subagent orchestration, adaptive streaming, and granular permission controls.
-    </td>
-    <td width="50%" valign="top">
-      <h4>Multi-Tab Code Editor</h4>
-      Open up to 8 tabs with quick filter search, syntax highlighting, line numbers, code zoom-in/out, Markdown Preview ↔ Edit toggle, Save with undo checkpoints, and Delete.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Search, Vision &amp; Image Gen</h4>
-      Multimodal image attachments, free web search cascade + BYOK keys (Tavily, Exa, Firecrawl, Brave), and OpenAI-compatible image generation toggle (<code>/v1/images/generations</code>).
-    </td>
-    <td width="50%" valign="top">
-      <h4>Interactive AI Browser</h4>
-      Multi-tab hardware-accelerated WebView with dark/light sync, bookmarks, history, downloads, and DOM automation tools — plus optional PC Chrome Bridge extension.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h4>Linux Bootstrap &amp; SSH VPS</h4>
-      Standalone <strong>Kobrix Bootstrap Slim (158 MB)</strong>, live Installed Packages inventory with uninstall controls, and multi-host SSH VPS manager with direct AI chat and BouncyCastle <code>ssh-ed25519</code> support.
-    </td>
-    <td width="50%" valign="top">
-      <h4>Global Skills &amp; MCP</h4>
-      Cached Global Skills Store shared across projects (no repeated re-downloads), one-tap MCP Edit &amp; live connection <strong>Test</strong> button, and automatic rule/skill discovery.
-    </td>
-  </tr>
-</table>
+- **Autonomous Agent Loop** — Parallel tool calls, surgical edit checkpoints with 1-tap revert, live Todo checklist & progress bar, subagent orchestration, adaptive streaming, and granular permission controls.
+- **Multi-Tab Code Editor** — Open up to 8 tabs with quick filter search, syntax highlighting, line numbers, code zoom-in/out, Markdown Preview ↔ Edit toggle, Save with undo checkpoints, and Delete.
+- **Search, Vision & Image Gen** — Multimodal image attachments, free web search cascade + BYOK keys (Tavily, Exa, Firecrawl, Brave), and OpenAI-compatible image generation toggle (`/v1/images/generations`).
+- **Interactive AI Browser** — Multi-tab hardware-accelerated WebView with dark/light sync, bookmarks, history, downloads, and DOM automation tools — plus optional PC Chrome Bridge extension.
+- **Linux Bootstrap & SSH VPS** — Standalone **Kobrix Bootstrap Slim (158 MB)**, live Installed Packages inventory with uninstall controls, and multi-host SSH VPS manager with direct AI chat and BouncyCastle `ssh-ed25519` support.
+- **Global Skills & MCP** — Cached Global Skills Store shared across projects (no repeated re-downloads), one-tap MCP Edit & live connection **Test** button, global **Agent Skill** creator, and automatic rule/skill discovery.
 
 ---
 
@@ -277,7 +257,7 @@ Drop any repository into Kobrix Code — it automatically discovers rules, skill
 
 | Package | Size | Downloads | Details |
 | :--- | :--- | :---: | :--- |
-| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **2.97 MB** | ![Downloads](https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=&color=10B981) | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
+| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **2.98 MB** | ![Downloads](https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=&color=10B981) | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
 | **[Kobrix Bootstrap Slim](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)** | **158 MB** | — | Optional on-device Linux toolchain (download only if needed) |
 
 ---
