@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
@@ -1806,88 +1808,6 @@ private fun SettingsTopicSheetContent(
                     }
                 }
                 Text(com.kobrix.code.engine.core.KobrixI18n.trState("settings_about", "Connection & about"), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-            OutlinedButton(
-                onClick = onShowOnboarding,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, p.cardStroke)
-            ) {
-                Text("Replay Quick Tour (Onboarding)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
-            }
-            val updCtx = androidx.compose.ui.platform.LocalContext.current
-            val updScope = rememberCoroutineScope()
-            val updState by com.kobrix.code.engine.update.KobrixAppUpdater.state.collectAsState()
-            var autoUpd by remember {
-                mutableStateOf(com.kobrix.code.engine.update.KobrixAppUpdater.isAutoCheckEnabled(updCtx))
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = p.cardBg,
-                border = BorderStroke(1.dp, p.cardStroke),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("App updates", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
-                            Text(
-                                text = when (val st = updState) {
-                                    is com.kobrix.code.engine.update.KobrixUpdateState.Checking -> "Checking GitHub Releases…"
-                                    is com.kobrix.code.engine.update.KobrixUpdateState.UpToDate -> "Up to date (v${st.currentVersion})"
-                                    is com.kobrix.code.engine.update.KobrixUpdateState.Available -> "Update available: ${st.release.tag}"
-                                    is com.kobrix.code.engine.update.KobrixUpdateState.Downloading -> "Downloading ${st.release.tag}…"
-                                    is com.kobrix.code.engine.update.KobrixUpdateState.ReadyToInstall -> "Ready to install ${st.release.tag}"
-                                    is com.kobrix.code.engine.update.KobrixUpdateState.Error -> st.message
-                                    else -> "Current version: v${com.kobrix.code.BuildConfig.VERSION_NAME}"
-                                },
-                                fontSize = 12.sp,
-                                color = p.textMuted
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                if (updState is com.kobrix.code.engine.update.KobrixUpdateState.Available ||
-                                    updState is com.kobrix.code.engine.update.KobrixUpdateState.ReadyToInstall
-                                ) {
-                                    com.kobrix.code.engine.update.KobrixAppUpdater.openDialogIfAvailable()
-                                } else {
-                                    updScope.launch {
-                                        com.kobrix.code.engine.update.KobrixAppUpdater.checkForUpdates(updCtx, manual = true)
-                                    }
-                                }
-                            },
-                            enabled = updState !is com.kobrix.code.engine.update.KobrixUpdateState.Checking,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
-                        ) {
-                            Text(
-                                text = if (updState is com.kobrix.code.engine.update.KobrixUpdateState.Available) "View" else "Check",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Auto-check every 6 hours", fontSize = 12.5.sp, color = p.textMuted)
-                        Switch(
-                            checked = autoUpd,
-                            onCheckedChange = {
-                                autoUpd = it
-                                com.kobrix.code.engine.update.KobrixAppUpdater.setAutoCheckEnabled(updCtx, it)
-                            }
-                        )
-                    }
-                }
-            }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2084,6 +2004,136 @@ private fun SettingsTopicSheetContent(
                                 ) {
                                     Text("Disconnect SSH Host", color = p.crimsonPrimary)
                                 }
+                            }
+                        }
+                    }
+
+                    // App Updates & Quick Tour Card (below Connection & workspace, matching About style)
+                    val updCtx = androidx.compose.ui.platform.LocalContext.current
+                    val updScope = rememberCoroutineScope()
+                    val updState by com.kobrix.code.engine.update.KobrixAppUpdater.state.collectAsState()
+                    var autoUpd by remember {
+                        mutableStateOf(com.kobrix.code.engine.update.KobrixAppUpdater.isAutoCheckEnabled(updCtx))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = p.cardBg,
+                        border = BorderStroke(1.dp, p.cardStroke)
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = updState !is com.kobrix.code.engine.update.KobrixUpdateState.Checking) {
+                                        if (updState is com.kobrix.code.engine.update.KobrixUpdateState.Available ||
+                                            updState is com.kobrix.code.engine.update.KobrixUpdateState.ReadyToInstall
+                                        ) {
+                                            com.kobrix.code.engine.update.KobrixAppUpdater.openDialogIfAvailable()
+                                        } else {
+                                            updScope.launch {
+                                                com.kobrix.code.engine.update.KobrixAppUpdater.checkForUpdates(updCtx, manual = true)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(p.cardElevated, RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("App updates", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text(
+                                        text = when (val st = updState) {
+                                            is com.kobrix.code.engine.update.KobrixUpdateState.Checking -> "Checking GitHub Releases…"
+                                            is com.kobrix.code.engine.update.KobrixUpdateState.UpToDate -> "Up to date (v${st.currentVersion})"
+                                            is com.kobrix.code.engine.update.KobrixUpdateState.Available -> "Update available: ${st.release.tag}"
+                                            is com.kobrix.code.engine.update.KobrixUpdateState.Downloading -> "Downloading ${st.release.tag}…"
+                                            is com.kobrix.code.engine.update.KobrixUpdateState.ReadyToInstall -> "Ready to install ${st.release.tag}"
+                                            is com.kobrix.code.engine.update.KobrixUpdateState.Error -> st.message
+                                            else -> "Current version: v${com.kobrix.code.BuildConfig.VERSION_NAME}"
+                                        },
+                                        fontSize = 11.5.sp,
+                                        color = p.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = p.crimsonPrimary.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = if (updState is com.kobrix.code.engine.update.KobrixUpdateState.Available) "View" else "Check",
+                                        color = p.crimsonPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(
+                                color = p.dividerHairline,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(p.cardElevated, RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Auto-check every 6 hours", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Notify in background when new APK drops", fontSize = 11.5.sp, color = p.textMuted)
+                                }
+                                Switch(
+                                    checked = autoUpd,
+                                    onCheckedChange = {
+                                        autoUpd = it
+                                        com.kobrix.code.engine.update.KobrixAppUpdater.setAutoCheckEnabled(updCtx, it)
+                                    }
+                                )
+                            }
+                            HorizontalDivider(
+                                color = p.dividerHairline,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onShowOnboarding() }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(p.cardElevated, RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = p.crimsonPrimary, modifier = Modifier.size(18.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Replay Quick Tour", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+                                    Text("Open the 3-step onboarding walkthrough again", fontSize = 11.5.sp, color = p.textMuted)
+                                }
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
