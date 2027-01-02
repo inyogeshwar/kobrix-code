@@ -78,6 +78,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1811,6 +1812,81 @@ private fun SettingsTopicSheetContent(
                 border = BorderStroke(1.dp, p.cardStroke)
             ) {
                 Text("Replay Quick Tour (Onboarding)", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = p.textPrimary)
+            }
+            val updCtx = androidx.compose.ui.platform.LocalContext.current
+            val updScope = rememberCoroutineScope()
+            val updState by com.kobrix.code.engine.update.KobrixAppUpdater.state.collectAsState()
+            var autoUpd by remember {
+                mutableStateOf(com.kobrix.code.engine.update.KobrixAppUpdater.isAutoCheckEnabled(updCtx))
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = p.cardBg,
+                border = BorderStroke(1.dp, p.cardStroke),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("App updates", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.textPrimary)
+                            Text(
+                                text = when (val st = updState) {
+                                    is com.kobrix.code.engine.update.KobrixUpdateState.Checking -> "Checking GitHub Releases…"
+                                    is com.kobrix.code.engine.update.KobrixUpdateState.UpToDate -> "Up to date (v${st.currentVersion})"
+                                    is com.kobrix.code.engine.update.KobrixUpdateState.Available -> "Update available: ${st.release.tag}"
+                                    is com.kobrix.code.engine.update.KobrixUpdateState.Downloading -> "Downloading ${st.release.tag}…"
+                                    is com.kobrix.code.engine.update.KobrixUpdateState.ReadyToInstall -> "Ready to install ${st.release.tag}"
+                                    is com.kobrix.code.engine.update.KobrixUpdateState.Error -> st.message
+                                    else -> "Current version: v${com.kobrix.code.BuildConfig.VERSION_NAME}"
+                                },
+                                fontSize = 12.sp,
+                                color = p.textMuted
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (updState is com.kobrix.code.engine.update.KobrixUpdateState.Available ||
+                                    updState is com.kobrix.code.engine.update.KobrixUpdateState.ReadyToInstall
+                                ) {
+                                    com.kobrix.code.engine.update.KobrixAppUpdater.openDialogIfAvailable()
+                                } else {
+                                    updScope.launch {
+                                        com.kobrix.code.engine.update.KobrixAppUpdater.checkForUpdates(updCtx, manual = true)
+                                    }
+                                }
+                            },
+                            enabled = updState !is com.kobrix.code.engine.update.KobrixUpdateState.Checking,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = p.crimsonPrimary)
+                        ) {
+                            Text(
+                                text = if (updState is com.kobrix.code.engine.update.KobrixUpdateState.Available) "View" else "Check",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Auto-check every 6 hours", fontSize = 12.5.sp, color = p.textMuted)
+                        Switch(
+                            checked = autoUpd,
+                            onCheckedChange = {
+                                autoUpd = it
+                                com.kobrix.code.engine.update.KobrixAppUpdater.setAutoCheckEnabled(updCtx, it)
+                            }
+                        )
+                    }
+                }
             }
                 Column(
                     modifier = Modifier

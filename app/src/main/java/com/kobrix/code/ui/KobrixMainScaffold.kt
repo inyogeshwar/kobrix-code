@@ -611,6 +611,25 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
         )
     }
 
+    val updaterCtx = androidx.compose.ui.platform.LocalContext.current
+    val kobrixUpdateState by com.kobrix.code.engine.update.KobrixAppUpdater.state.collectAsState()
+    val showUpdateDialog by com.kobrix.code.engine.update.KobrixAppUpdater.showDialog.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(showSplash, showOnboarding) {
+        if (!showSplash && !showOnboarding) {
+            com.kobrix.code.engine.update.KobrixAppUpdater.checkForUpdates(
+                ctx = updaterCtx,
+                manual = false,
+                postNotification = false
+            )
+        }
+    }
+    if (!showSplash && !showOnboarding && showUpdateDialog) {
+        com.kobrix.code.ui.components.KobrixUpdateDialog(
+            state = kobrixUpdateState,
+            onDismiss = { com.kobrix.code.engine.update.KobrixAppUpdater.dismissDialog() }
+        )
+    }
+
     if (showModelSheet) {
         SelectModelSheet(
             providers = providers,

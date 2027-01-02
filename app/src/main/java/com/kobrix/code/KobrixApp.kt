@@ -96,6 +96,9 @@ class KobrixApp : Application() {
             }
             previousHandler?.uncaughtException(thread, throwable)
         }
+        runCatching {
+            com.kobrix.code.engine.update.KobrixAppUpdater.schedulePeriodicCheck(this)
+        }
     }
 
     companion object {
