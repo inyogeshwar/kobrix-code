@@ -604,7 +604,10 @@ fun ProvidersScreen(
             containerColor = p.cardBg,
             title = { Text("Provider edit · ${entry.name}", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(value = nameDraft, onValueChange = { nameDraft = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(value = urlDraft, onValueChange = { urlDraft = it }, label = { Text("Base URL") }, singleLine = true)
                     Text("API style", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = p.textSecondary)

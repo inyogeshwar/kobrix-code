@@ -28,6 +28,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 class ProviderCatalogRepository(private val context: Context) {
 
@@ -51,35 +52,46 @@ class ProviderCatalogRepository(private val context: Context) {
         }
     }
 
-    fun loadProviders(): List<AiProviderSpec> {
-        val raw = context.assets.open("providers.json").bufferedReader().use { it.readText() }
-        val root = json.parseToJsonElement(raw).jsonArray
-        val builtIn = root.map { el ->
-            val obj = el.jsonObject
-            val models = obj["models"]?.jsonArray?.mapNotNull { mEl ->
-                val tuple = mEl.jsonArray
-                if (tuple.size < 9) return@mapNotNull null
-                AiModelSpec(
-                    id = tuple[0].jsonPrimitive.content,
-                    displayName = tuple[1].jsonPrimitive.content,
-                    contextWindow = tuple[2].jsonPrimitive.intOrNull ?: 32768,
-                    supportsReasoning = (tuple[3].jsonPrimitive.intOrNull ?: 0) == 1,
-                    inputPricePer1M = tuple[4].jsonPrimitive.doubleOrNull ?: 0.0,
-                    outputPricePer1M = tuple[5].jsonPrimitive.doubleOrNull ?: 0.0,
-                    cacheReadPricePer1M = tuple[6].jsonPrimitive.doubleOrNull ?: 0.0,
-                    cacheWritePricePer1M = tuple[7].jsonPrimitive.doubleOrNull ?: 0.0,
-                    maxOutputTokens = tuple[8].jsonPrimitive.intOrNull ?: 8192
-                )
-            } ?: emptyList()
+    @Volatile
+    private var cachedBuiltInProviders: List<AiProviderSpec>? = null
 
-            AiProviderSpec(
-                id = obj["id"]!!.jsonPrimitive.content,
-                name = obj["name"]!!.jsonPrimitive.content,
-                kind = obj["kind"]!!.jsonPrimitive.content,
-                api = obj["api"]!!.jsonPrimitive.content,
-                env = obj["env"]?.jsonPrimitive?.content ?: "",
-                models = models
-            )
+    @Volatile
+    private var cachedConfiguredProviders: List<ConfiguredProviderEntry>? = null
+
+    private val apiKeyCache = ConcurrentHashMap<String, String>()
+    private val baseUrlCache = ConcurrentHashMap<String, String>()
+
+    fun loadProviders(): List<AiProviderSpec> {
+        val builtIn = cachedBuiltInProviders ?: run {
+            val raw = context.assets.open("providers.json").bufferedReader().use { it.readText() }
+            val root = json.parseToJsonElement(raw).jsonArray
+            root.map { el ->
+                val obj = el.jsonObject
+                val models = obj["models"]?.jsonArray?.mapNotNull { mEl ->
+                    val tuple = mEl.jsonArray
+                    if (tuple.size < 9) return@mapNotNull null
+                    AiModelSpec(
+                        id = tuple[0].jsonPrimitive.content,
+                        displayName = tuple[1].jsonPrimitive.content,
+                        contextWindow = tuple[2].jsonPrimitive.intOrNull ?: 32768,
+                        supportsReasoning = (tuple[3].jsonPrimitive.intOrNull ?: 0) == 1,
+                        inputPricePer1M = tuple[4].jsonPrimitive.doubleOrNull ?: 0.0,
+                        outputPricePer1M = tuple[5].jsonPrimitive.doubleOrNull ?: 0.0,
+                        cacheReadPricePer1M = tuple[6].jsonPrimitive.doubleOrNull ?: 0.0,
+                        cacheWritePricePer1M = tuple[7].jsonPrimitive.doubleOrNull ?: 0.0,
+                        maxOutputTokens = tuple[8].jsonPrimitive.intOrNull ?: 8192
+                    )
+                } ?: emptyList()
+
+                AiProviderSpec(
+                    id = obj["id"]!!.jsonPrimitive.content,
+                    name = obj["name"]!!.jsonPrimitive.content,
+                    kind = obj["kind"]!!.jsonPrimitive.content,
+                    api = obj["api"]!!.jsonPrimitive.content,
+                    env = obj["env"]?.jsonPrimitive?.content ?: "",
+                    models = models
+                )
+            }.also { cachedBuiltInProviders = it }
         }
 
         val configured = loadConfiguredProviders()
@@ -139,43 +151,60 @@ class ProviderCatalogRepository(private val context: Context) {
     }
 
     fun loadConfiguredProviders(): List<ConfiguredProviderEntry> {
+        cachedConfiguredProviders?.let { return it }
         val raw = prefs.getString("configured_providers_json", null)
-        if (!raw.isNullOrBlank()) {
-            runCatching { return json.decodeFromString<List<ConfiguredProviderEntry>>(raw) }
+        val parsed = if (!raw.isNullOrBlank()) {
+            runCatching { json.decodeFromString<List<ConfiguredProviderEntry>>(raw) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
         }
-        return emptyList()
+        cachedConfiguredProviders = parsed
+        return parsed
     }
 
     fun saveConfiguredProviders(entries: List<ConfiguredProviderEntry>) {
+        cachedConfiguredProviders = entries
         prefs.edit().putString("configured_providers_json", json.encodeToString(entries)).apply()
     }
 
     fun getApiKey(providerId: String): String =
-        prefs.getString("key_$providerId", "") ?: ""
+        apiKeyCache.getOrPut(providerId) { prefs.getString("key_$providerId", "") ?: "" }
 
     fun setApiKey(providerId: String, apiKey: String) {
-        prefs.edit().putString("key_$providerId", apiKey.trim()).apply()
+        val trimmed = apiKey.trim()
+        if (apiKeyCache[providerId] == trimmed) return
+        apiKeyCache[providerId] = trimmed
+        prefs.edit().putString("key_$providerId", trimmed).apply()
     }
 
     fun getCustomBaseUrl(providerId: String): String =
-        prefs.getString("url_$providerId", "") ?: ""
+        baseUrlCache.getOrPut(providerId) { prefs.getString("url_$providerId", "") ?: "" }
 
     fun setCustomBaseUrl(providerId: String, url: String) {
-        prefs.edit().putString("url_$providerId", url.trim()).apply()
+        val trimmed = url.trim()
+        if (baseUrlCache[providerId] == trimmed) return
+        baseUrlCache[providerId] = trimmed
+        prefs.edit().putString("url_$providerId", trimmed).apply()
     }
 
     fun getSelectedProviderId(): String =
         prefs.getString("selected_provider", "") ?: ""
 
     fun setSelectedProviderId(id: String) {
-        prefs.edit().putString("selected_provider", id).commit()
+        prefs.edit().putString("selected_provider", id).apply()
     }
 
     fun getSelectedModelId(): String =
         prefs.getString("selected_model", "") ?: ""
 
     fun setSelectedModelId(id: String) {
-        prefs.edit().putString("selected_model", id).commit()
+        prefs.edit().putString("selected_model", id).apply()
+    }
+
+    fun getLastReportedExitMs(): Long = prefs.getLong("last_reported_exit_ms", 0L)
+
+    fun setLastReportedExitMs(ms: Long) {
+        prefs.edit().putLong("last_reported_exit_ms", ms).apply()
     }
 
     fun getReasoningEffort(): ReasoningEffort {

@@ -10,7 +10,7 @@
 
   <p>
     <a href="https://github.com/inyogeshwar/kobrix-code/releases/latest">
-      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.8.8-18181B?style=for-the-badge&logo=android&logoColor=white">
+      <img alt="Download Latest APK" src="https://img.shields.io/badge/Download_APK-v1.8.9-18181B?style=for-the-badge&logo=android&logoColor=white">
     </a>
     <a href="https://inyogeshwar.github.io/kobrix-code/">
       <img alt="Visit Website" src="https://img.shields.io/badge/Website-Live_Now-E11D48?style=for-the-badge&logo=googlechrome&logoColor=white">
@@ -187,7 +187,7 @@
 
 ## Why Kobrix Code?
 
-Most mobile coding apps are either basic text editors or thin chat wrappers. **Kobrix Code** packs a complete autonomous agent runtime, real phone-folder binding, multi-tab code editing, live diff checkpoints, built-in browser tools, and optional Linux/SSH execution inside a fast **3.04 MB Universal APK**.
+Most mobile coding apps are either basic text editors or thin chat wrappers. **Kobrix Code** packs a complete autonomous agent runtime, real phone-folder binding, multi-tab code editing, live diff checkpoints, built-in browser tools, and optional Linux/SSH execution inside a fast **3.05 MB Universal APK**.
 
 - **Bring Your Own Keys (BYOK):** Zero pre-added clutter. Connect any OpenAI- or Anthropic-compatible provider, fetch live models with real context windows, and switch mid-session.
 - **Real Project Folders:** Bind directly to any folder on your phone (`/storage/emulated/0/...`) — every read, edit, diff, and terminal command stays scoped strictly to your workspace.
@@ -274,7 +274,7 @@ Drop any repository into Kobrix Code — it automatically discovers rules, skill
 
 | Package | Size | Downloads | Details |
 | :--- | :--- | :---: | :--- |
-| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **3.04 MB** | ![Downloads](https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=&color=10B981) | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
+| **[Kobrix Code Universal APK](https://github.com/inyogeshwar/kobrix-code/releases/latest)** | **3.05 MB** | ![Downloads](https://img.shields.io/github/downloads/inyogeshwar/kobrix-code/total?style=flat-square&label=&color=10B981) | All ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), Android 8.0+ |
 | **[Kobrix Bootstrap Slim](https://github.com/inyogeshwar/kobrix-code/releases/tag/bootstrap-v1)** | **158 MB** | — | Optional on-device Linux toolchain (download only if needed) |
 
 ---

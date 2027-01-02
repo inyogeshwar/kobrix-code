@@ -117,7 +117,8 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
         ?.firstOrNull { it.id == selectedModelId }
         ?.displayName ?: selectedModelId
 
-    BackHandler(enabled = !showSplash) {
+    val canNavigateBack = dest != KobrixDestination.CHATS || previewPath != null || watchLiveOpen
+    BackHandler(enabled = !showSplash && canNavigateBack) {
         vm.navigateBack()
     }
 
@@ -174,7 +175,7 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
                         pendingApproval = pendingApproval,
                         pendingQuestion = pendingQuestion,
                         customCommands = workspaceConfig.commands,
-                        onBackToChats = { vm.navigateBack() },
+                        onBackToChats = { vm.navigateTo(KobrixDestination.CHATS) },
                         onOpenFiles = { vm.navigateTo(KobrixDestination.FILES) },
                         onOpenShell = { vm.navigateTo(KobrixDestination.SHELL) },
                         onOpenBrowser = { vm.openPreview("") },

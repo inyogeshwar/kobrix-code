@@ -97,6 +97,9 @@ class KobrixApp : Application() {
             previousHandler?.uncaughtException(thread, throwable)
         }
         runCatching {
+            com.kobrix.code.engine.core.KobrixAnalytics.reportHistoricalAnrsIfOptedIn(this, catalogRepo)
+        }
+        runCatching {
             com.kobrix.code.engine.update.KobrixAppUpdater.schedulePeriodicCheck(this)
         }
     }

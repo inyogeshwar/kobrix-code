@@ -370,7 +370,10 @@ fun SettingsScreen(
                 onCreateStarterSkills = onCreateStarterSkills,
                 onSaveCustomSkill = onSaveCustomSkill,
                 onSaveCustomAgent = onSaveCustomAgent,
-                onShowOnboarding = onShowOnboarding,
+                onShowOnboarding = {
+                    activeTopic = SettingsDetailTopic.NONE
+                    onShowOnboarding()
+                },
                 onImportSkillFromGitHub = onImportSkillFromGitHub,
                 onFetchSkillStore = onFetchSkillStore,
                 onSaveCustomCommand = onSaveCustomCommand,

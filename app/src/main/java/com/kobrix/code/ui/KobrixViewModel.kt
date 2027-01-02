@@ -358,6 +358,10 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun navigateTo(dest: KobrixDestination) {
+        if (dest == KobrixDestination.CHATS) {
+            _navStack.value = listOf(KobrixDestination.CHATS)
+            return
+        }
         _navStack.update { stack ->
             if (stack.lastOrNull() == dest) stack else stack + dest
         }
@@ -373,7 +377,13 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
         val stack = _navStack.value
-        if (stack.size <= 1) return false
+        if (stack.size <= 1) {
+            if (stack.lastOrNull() != KobrixDestination.CHATS) {
+                _navStack.value = listOf(KobrixDestination.CHATS)
+                return true
+            }
+            return false
+        }
         _navStack.value = stack.dropLast(1)
         return true
     }
@@ -567,6 +577,17 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveProviderCredentials(id: String, name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String = "") {
+        val prevEntry = _configuredProviders.value.firstOrNull { it.id == id }
+        val prevKey = repo.getApiKey(id)
+        val prevUrl = repo.getCustomBaseUrl(id).ifBlank { prevEntry?.baseUrl.orEmpty() }
+        val changed = prevEntry == null ||
+            prevEntry.name != name ||
+            prevEntry.baseUrl != baseUrl ||
+            prevEntry.kind != kind ||
+            prevEntry.customModelsCsv != customModelsCsv ||
+            prevUrl != baseUrl.trim() ||
+            prevKey != apiKey.trim()
+
         repo.setApiKey(id, apiKey)
         repo.setCustomBaseUrl(id, baseUrl)
         _configuredProviders.update { list ->
@@ -576,7 +597,9 @@ class KobrixViewModel(application: Application) : AndroidViewModel(application) 
         }
         repo.saveConfiguredProviders(_configuredProviders.value)
         _providers.value = repo.loadProviders()
-        com.kobrix.code.engine.core.KobrixAnalytics.trackProviderSaved(repo, name, baseUrl)
+        if (changed) {
+            com.kobrix.code.engine.core.KobrixAnalytics.trackProviderSaved(repo, name, baseUrl)
+        }
     }
 
     fun addCustomProvider(name: String, baseUrl: String, kind: String, apiKey: String, customModelsCsv: String = "") {

@@ -1,5 +1,8 @@
 package com.kobrix.code.engine.core
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.Context
 import android.os.Build
 import com.kobrix.code.BuildConfig
 import com.kobrix.code.core.storage.ProviderCatalogRepository
@@ -123,6 +126,71 @@ object KobrixAnalytics {
                 .post(payload.toRequestBody(jsonMedia))
                 .build()
             crashClient.newCall(req).execute().use { }
+        }
+    }
+
+    /**
+     * Checks Android 11+ historical process exit reasons on a background thread and reports
+     * any unseen ANR or native crash events to /api/crash so the dashboard shows freezes too.
+     */
+    fun reportHistoricalAnrsIfOptedIn(context: Context, repo: ProviderCatalogRepository) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (!repo.isAnalyticsOptIn()) return
+        val endpoint = repo.getAnalyticsEndpoint().trim().trimEnd('/')
+        if (!endpoint.startsWith("https://") && !endpoint.startsWith("http://")) return
+
+        scope.launch {
+            runCatching {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@launch
+                val lastReported = repo.getLastReportedExitMs()
+                val exits = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+                    .filter {
+                        it.timestamp > lastReported && (
+                            it.reason == ApplicationExitInfo.REASON_ANR ||
+                                it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+                            )
+                    }
+                    .sortedBy { it.timestamp }
+
+                var newest = lastReported
+                for (exit in exits) {
+                    val reasonLabel = if (exit.reason == ApplicationExitInfo.REASON_ANR) {
+                        "ApplicationNotResponding"
+                    } else {
+                        "NativeCrash"
+                    }
+                    val desc = exit.description.orEmpty().ifBlank { "Process killed by system ($reasonLabel)" }
+                    val traceSnippet = runCatching {
+                        exit.traceInputStream?.bufferedReader()?.use { reader ->
+                            reader.lineSequence().take(12).joinToString(" | ")
+                        }.orEmpty()
+                    }.getOrDefault("")
+                    val payload = buildJsonObject {
+                        put("device_hash", JsonPrimitive(repo.getAnonymousDeviceHash()))
+                        put("app_version", JsonPrimitive(BuildConfig.VERSION_NAME))
+                        put("android_ver", JsonPrimitive(Build.VERSION.RELEASE ?: ""))
+                        put("device_model", JsonPrimitive((Build.MODEL ?: "").take(48)))
+                        put("manufacturer", JsonPrimitive((Build.MANUFACTURER ?: "").take(32)))
+                        put("error_type", JsonPrimitive(reasonLabel))
+                        put("message", JsonPrimitive(desc.take(400)))
+                        put("stack_top", JsonPrimitive(traceSnippet.take(880)))
+                    }.toString()
+                    val req = Request.Builder()
+                        .url("$endpoint/api/crash")
+                        .header("Content-Type", "application/json")
+                        .post(payload.toRequestBody(jsonMedia))
+                        .build()
+                    val ok = runCatching {
+                        crashClient.newCall(req).execute().use { it.isSuccessful }
+                    }.getOrDefault(false)
+                    if (ok && exit.timestamp > newest) {
+                        newest = exit.timestamp
+                    }
+                }
+                if (newest > lastReported) {
+                    repo.setLastReportedExitMs(newest)
+                }
+            }
         }
     }
 
