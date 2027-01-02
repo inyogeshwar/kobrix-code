@@ -595,9 +595,19 @@ fun KobrixMainScaffold(vm: KobrixViewModel) {
 
     val showOnboarding by vm.showOnboarding.collectAsState()
     if (!showSplash && showOnboarding) {
-        com.kobrix.code.ui.components.OnboardingDialog(
-            palette = LocalKobrixPalette.current,
-            onDismiss = { vm.dismissOnboarding() }
+        com.kobrix.code.ui.screens.OnboardingScreen(
+            providers = providers,
+            fetchStatusByProvider = fetchStatusByProvider,
+            autoApproveSafe = autoApproveSafe,
+            onToggleAutoApprove = { vm.setAutoApproveSafe(it) },
+            onSaveProviderCredentials = { id, name, url, kind, key, csv ->
+                vm.saveProviderCredentials(id, name, url, kind, key, csv)
+            },
+            onActivateProvider = { vm.activateCatalogProvider(it) },
+            onFetchModels = { vm.fetchModelsForProvider(it) },
+            onSelectModel = { pid, mid -> vm.selectProviderAndModel(pid, mid) },
+            onOpenProvidersSettings = { vm.navigateTo(KobrixDestination.PROVIDERS) },
+            onDone = { vm.dismissOnboarding() }
         )
     }
 
